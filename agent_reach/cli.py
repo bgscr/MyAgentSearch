@@ -9,13 +9,17 @@ Usage:
     agent-reach setup
 """
 
-import sys
 import argparse
 import json
 import os
+import sys
 import time
+from typing import TYPE_CHECKING, NoReturn
 
 from agent_reach import __version__
+
+if TYPE_CHECKING:
+    from agent_reach.stock_research import StockResearchDependencies
 
 # Pinned to the 0.4.2 state — PyPI still only has 0.4.1 (upstream issue #10).
 _RDT_GIT_SOURCE = "git+https://github.com/public-clis/rdt-cli.git@5e4fb3720d5c174e976cd425ccc3b879d52cac66"
@@ -47,8 +51,70 @@ def _configure_logging(verbose: bool = False):
         logger.add(sys.stderr, level="INFO")
 
 
-def main():
+class _StockCardArgumentError(Exception):
+    """Internal signal for a redacted stock-card parse failure."""
+
+
+class _StockCardArgumentParser(argparse.ArgumentParser):
+    """Argument parser that never renders raw stock-card argv on errors."""
+
+    def error(self, _message: str) -> NoReturn:
+        raise _StockCardArgumentError from None
+
+
+def _add_stock_card_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "symbol",
+        help="Six-digit A-share code, optionally prefixed",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("json",),
+        default="json",
+        help="Output format (Phase 1 supports json only)",
+    )
+
+
+def _stock_card_route(argv: list[str]) -> tuple[list[str], bool] | None:
+    if argv and argv[0] == "stock-card":
+        return argv[1:], False
+    if len(argv) >= 2 and argv[0] in {"-v", "--verbose"} and argv[1] == "stock-card":
+        return argv[2:], True
+    return None
+
+
+def _run_stock_card_cli(
+    argv: list[str],
+    dependencies: "StockResearchDependencies | None",
+) -> NoReturn:
+    parser = _StockCardArgumentParser(
+        prog="agent-reach stock-card",
+        description="Build a canonical JSON stock card for one A-share candidate",
+    )
+    _add_stock_card_arguments(parser)
+    try:
+        args = parser.parse_args(argv)
+        args.stock_card_argument_error = None
+    except _StockCardArgumentError:
+        args = argparse.Namespace(
+            symbol=None,
+            format="json",
+            stock_card_argument_error="Invalid stock-card arguments",
+        )
+    _cmd_stock_card(args, dependencies)
+
+
+def main(
+    *,
+    stock_research_dependencies: "StockResearchDependencies | None" = None,
+) -> None:
     _ensure_utf8_console()
+
+    stock_card_route = _stock_card_route(sys.argv[1:])
+    if stock_card_route is not None:
+        stock_card_argv, verbose = stock_card_route
+        _configure_logging(verbose)
+        _run_stock_card_cli(stock_card_argv, stock_research_dependencies)
 
     parser = argparse.ArgumentParser(
         prog="agent-reach",
@@ -144,6 +210,13 @@ def main():
     # ── version ──
     sub.add_parser("version", help="Show version")
 
+    # ── stock-card ──
+    p_stock_card = sub.add_parser(
+        "stock-card",
+        help="Build a canonical JSON stock card for one A-share candidate",
+    )
+    _add_stock_card_arguments(p_stock_card)
+
     args = parser.parse_args()
 
     if args.command == "configure" and args.from_browser:
@@ -201,9 +274,70 @@ def main():
         _cmd_format(args)
     elif args.command == "transcribe":
         _cmd_transcribe(args)
+    elif args.command == "stock-card":
+        _cmd_stock_card(args, stock_research_dependencies)
 
 
 # ── Command handlers ────────────────────────────────
+
+
+def _cmd_stock_card(
+    args: argparse.Namespace,
+    dependencies: "StockResearchDependencies | None" = None,
+) -> NoReturn:
+    """Delegate the stock-card workflow and serialize its one-document result."""
+    from agent_reach.stock_research import (
+        OutputValidationError,
+        StockResearchInputError,
+        StockResearchService,
+        build_error_envelope,
+        default_dependencies,
+        validate_output,
+    )
+
+    resolved_dependencies = dependencies or default_dependencies()
+    try:
+        if args.stock_card_argument_error or args.symbol is None:
+            raise StockResearchInputError(
+                "invalid_cli_arguments",
+                args.stock_card_argument_error
+                or "The stock-card command requires one symbol argument.",
+            )
+        if args.format != "json":
+            raise StockResearchInputError(
+                "unsupported_output_format",
+                "Phase 1 stock-card output supports JSON only.",
+            )
+        payload = StockResearchService(
+            dependencies=resolved_dependencies
+        ).research(args.symbol)
+        validate_output(payload)
+    except StockResearchInputError as exc:
+        payload = build_error_envelope(
+            error_type="stock_card_input_error",
+            title="Invalid stock-card input",
+            detail=exc.detail,
+            error_code=exc.error_code,
+            exit_code=2,
+            id_factory=resolved_dependencies.id_factory,
+        )
+        validate_output(payload)
+        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+        raise SystemExit(2) from None
+    except OutputValidationError as exc:
+        payload = build_error_envelope(
+            error_type="stock_card_validation_error",
+            title="Invalid canonical stock-card output",
+            detail=str(exc),
+            error_code="canonical_output_validation_failed",
+            exit_code=4,
+            id_factory=resolved_dependencies.id_factory,
+        )
+        validate_output(payload)
+        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+        raise SystemExit(4) from None
+    print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    raise SystemExit(3)
 
 
 def _cmd_install(args):

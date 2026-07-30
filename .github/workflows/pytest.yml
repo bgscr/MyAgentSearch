@@ -57,6 +57,9 @@ jobs:
           dupes = [n for n, c in collections.Counter(names).items() if c > 1]
           assert not dupes, f"duplicate entries in wheel: {dupes}"
           assert "agent_reach/skill/SKILL.md" in names, "SKILL.md missing from wheel"
+          assert (
+              "agent_reach/stock_research/schema/stock-card-output.schema.json" in names
+          ), "stock-card output schema missing from wheel"
           for prefix in ("agent_reach/guides/", "agent_reach/scripts/", "agent_reach/skill/references/"):
               assert any(n.startswith(prefix) for n in names), f"{prefix} missing from wheel"
           print(f"wheel OK: {len(names)} entries, no duplicates, data files present")
@@ -65,6 +68,32 @@ jobs:
       - name: Smoke-install wheel into clean venv
         run: |
           python -m venv /tmp/smoke
-          /tmp/smoke/bin/pip install --quiet dist/*.whl
+          /tmp/smoke/bin/pip install --quiet -c constraints.txt dist/*.whl
           /tmp/smoke/bin/agent-reach version
-          cd /tmp && /tmp/smoke/bin/python -c "import agent_reach; from importlib.resources import files; assert (files('agent_reach')/'skill'/'SKILL.md').is_file(); print('SKILL.md ships in site-packages OK')"
+          cd /tmp && /tmp/smoke/bin/python - <<'PY'
+          import json
+          import subprocess
+          from importlib.resources import files
+
+          assert (files("agent_reach") / "skill" / "SKILL.md").is_file()
+          schema = (
+              files("agent_reach.stock_research")
+              / "schema"
+              / "stock-card-output.schema.json"
+          )
+          json.loads(schema.read_text(encoding="utf-8"))
+
+          result = subprocess.run(
+              ["/tmp/smoke/bin/agent-reach", "stock-card", "600519"],
+              cwd="/tmp",
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          assert result.returncode == 3, result
+          assert result.stderr == "", result.stderr
+          payload = json.loads(result.stdout)
+          assert payload["normalized_symbol"] == "SH600519"
+          assert payload["quote"]["status"] == "unavailable"
+          print("stock-card schema resource and clean-wheel CLI smoke OK")
+          PY

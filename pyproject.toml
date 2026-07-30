@@ -33,6 +33,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "loguru>=0.7",
     "pyyaml>=6.0",
+    "jsonschema[format-nongpl]>=4.23",
     "rich>=13.0",
     "yt-dlp[default]>=2026.07.04",
 ]

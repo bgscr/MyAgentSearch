@@ -1,0 +1,864 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-reach.local/schemas/stock-card-output-1.0.0.json",
+  "title": "Agent Reach stock-card ticket #2 output",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/stockCard"
+    },
+    {
+      "$ref": "#/$defs/errorEnvelope"
+    }
+  ],
+  "$defs": {
+    "idRefList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "issueRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issue_id",
+        "issue_code",
+        "severity",
+        "message",
+        "path",
+        "source_id",
+        "attempt_id",
+        "evidence_refs"
+      ],
+      "properties": {
+        "issue_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issue_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attempt_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/idRefList"
+        }
+      }
+    },
+    "fieldObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "as_of",
+        "evidence_refs",
+        "derivation_refs",
+        "corroboration_status",
+        "freshness",
+        "issue_refs",
+        "observation_status"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "as_of": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "$ref": "#/$defs/idRefList"
+        },
+        "derivation_refs": {
+          "$ref": "#/$defs/idRefList"
+        },
+        "corroboration_status": {
+          "enum": [
+            "independently_verified",
+            "single_source",
+            "conflicted",
+            "unverifiable"
+          ]
+        },
+        "freshness": {
+          "enum": [
+            "fresh",
+            "soft_stale",
+            "hard_stale",
+            "unknown",
+            "not_applicable"
+          ]
+        },
+        "issue_refs": {
+          "$ref": "#/$defs/idRefList"
+        },
+        "observation_status": {
+          "enum": [
+            "observed",
+            "derived",
+            "unavailable",
+            "skipped",
+            "invalid"
+          ]
+        }
+      }
+    },
+    "derivedIdentityObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fieldObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "unit": {
+              "const": null
+            },
+            "as_of": {
+              "const": null
+            },
+            "evidence_refs": {
+              "maxItems": 0
+            },
+            "derivation_refs": {
+              "minItems": 1
+            },
+            "corroboration_status": {
+              "const": "unverifiable"
+            },
+            "freshness": {
+              "const": "not_applicable"
+            },
+            "issue_refs": {
+              "maxItems": 0
+            },
+            "observation_status": {
+              "const": "derived"
+            }
+          }
+        }
+      ]
+    },
+    "unavailableObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fieldObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "const": null
+            },
+            "as_of": {
+              "const": null
+            },
+            "evidence_refs": {
+              "maxItems": 0
+            },
+            "derivation_refs": {
+              "maxItems": 0
+            },
+            "corroboration_status": {
+              "const": "unverifiable"
+            },
+            "freshness": {
+              "const": "unknown"
+            },
+            "issue_refs": {
+              "minItems": 1
+            },
+            "observation_status": {
+              "const": "unavailable"
+            }
+          }
+        }
+      ]
+    },
+    "unavailableNullUnitObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": null
+            }
+          }
+        }
+      ]
+    },
+    "unavailableCnyShareObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "CNY/share"
+            }
+          }
+        }
+      ]
+    },
+    "unavailablePercentagePointObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "percentage_point"
+            }
+          }
+        }
+      ]
+    },
+    "unavailableShareObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "share"
+            }
+          }
+        }
+      ]
+    },
+    "unavailableCnyObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "CNY"
+            }
+          }
+        }
+      ]
+    },
+    "unavailableRatioObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/unavailableObservation"
+        },
+        {
+          "properties": {
+            "unit": {
+              "const": "ratio"
+            }
+          }
+        }
+      ]
+    },
+    "skippedIdentityObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fieldObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "const": null
+            },
+            "unit": {
+              "const": null
+            },
+            "as_of": {
+              "const": null
+            },
+            "evidence_refs": {
+              "maxItems": 0
+            },
+            "derivation_refs": {
+              "maxItems": 0
+            },
+            "corroboration_status": {
+              "const": "unverifiable"
+            },
+            "freshness": {
+              "const": "not_applicable"
+            },
+            "issue_refs": {
+              "minItems": 1
+            },
+            "observation_status": {
+              "const": "skipped"
+            }
+          }
+        }
+      ]
+    },
+    "identityCodeObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/derivedIdentityObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$"
+            }
+          }
+        }
+      ]
+    },
+    "identityExchangeObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/derivedIdentityObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "enum": [
+                "SSE",
+                "SZSE",
+                "BSE"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "identitySecurityTypeObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/derivedIdentityObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "const": "a_share"
+            }
+          }
+        }
+      ]
+    },
+    "identityCurrencyObservation": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/derivedIdentityObservation"
+        },
+        {
+          "properties": {
+            "value": {
+              "const": "CNY"
+            }
+          }
+        }
+      ]
+    },
+    "identityData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "exchange",
+        "security_type",
+        "currency",
+        "industry"
+      ],
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/identityCodeObservation"
+        },
+        "name": {
+          "$ref": "#/$defs/unavailableNullUnitObservation"
+        },
+        "exchange": {
+          "$ref": "#/$defs/identityExchangeObservation"
+        },
+        "security_type": {
+          "$ref": "#/$defs/identitySecurityTypeObservation"
+        },
+        "currency": {
+          "$ref": "#/$defs/identityCurrencyObservation"
+        },
+        "industry": {
+          "$ref": "#/$defs/skippedIdentityObservation"
+        }
+      }
+    },
+    "marketSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "current",
+        "change",
+        "percent",
+        "previous_close",
+        "open",
+        "high",
+        "low",
+        "volume",
+        "amount",
+        "market_time"
+      ],
+      "properties": {
+        "current": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "change": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "percent": {
+          "$ref": "#/$defs/unavailablePercentagePointObservation"
+        },
+        "previous_close": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "open": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "high": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "low": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "volume": {
+          "$ref": "#/$defs/unavailableShareObservation"
+        },
+        "amount": {
+          "$ref": "#/$defs/unavailableCnyObservation"
+        },
+        "market_time": {
+          "$ref": "#/$defs/unavailableNullUnitObservation"
+        }
+      }
+    },
+    "valuationSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "market_capital",
+        "pe_ttm",
+        "pb",
+        "eps",
+        "valuation_as_of",
+        "valuation_basis"
+      ],
+      "properties": {
+        "market_capital": {
+          "$ref": "#/$defs/unavailableCnyObservation"
+        },
+        "pe_ttm": {
+          "$ref": "#/$defs/unavailableRatioObservation"
+        },
+        "pb": {
+          "$ref": "#/$defs/unavailableRatioObservation"
+        },
+        "eps": {
+          "$ref": "#/$defs/unavailableCnyShareObservation"
+        },
+        "valuation_as_of": {
+          "$ref": "#/$defs/unavailableNullUnitObservation"
+        },
+        "valuation_basis": {
+          "$ref": "#/$defs/unavailableNullUnitObservation"
+        }
+      }
+    },
+    "identitySection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "data",
+        "issues"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "skipped"
+          ]
+        },
+        "data": {
+          "$ref": "#/$defs/identityData"
+        },
+        "issues": {
+          "$ref": "#/$defs/idRefList"
+        }
+      }
+    },
+    "quoteSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "data",
+        "issues"
+      ],
+      "properties": {
+        "status": {
+          "const": "unavailable"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "market_snapshot",
+            "valuation_snapshot"
+          ],
+          "properties": {
+            "market_snapshot": {
+              "$ref": "#/$defs/marketSnapshot"
+            },
+            "valuation_snapshot": {
+              "$ref": "#/$defs/valuationSnapshot"
+            }
+          }
+        },
+        "issues": {
+          "$ref": "#/$defs/idRefList"
+        }
+      }
+    },
+    "skippedSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "data",
+        "issues"
+      ],
+      "properties": {
+        "status": {
+          "const": "skipped"
+        },
+        "data": {
+          "type": "null"
+        },
+        "issues": {
+          "$ref": "#/$defs/idRefList",
+          "minItems": 1
+        }
+      }
+    },
+    "derivationInputRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "expected_type",
+        "role"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "expected_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "input",
+            "supporting",
+            "contradicting",
+            "invalidation"
+          ]
+        }
+      }
+    },
+    "derivation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "derivation_id",
+        "derivation_type",
+        "rule_id",
+        "input_refs"
+      ],
+      "properties": {
+        "derivation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "derivation_type": {
+          "const": "symbol_resolution"
+        },
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/derivationInputRef"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "dataQualitySection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "data",
+        "issues"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "skipped"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sources",
+            "evidence",
+            "derivations",
+            "issues",
+            "provider_attempts"
+          ],
+          "properties": {
+            "sources": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "evidence": {
+              "type": "array",
+              "maxItems": 0
+            },
+            "derivations": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/derivation"
+              },
+              "minItems": 1
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/issueRecord"
+              },
+              "minItems": 1
+            },
+            "provider_attempts": {
+              "type": "array",
+              "maxItems": 0
+            }
+          }
+        },
+        "issues": {
+          "$ref": "#/$defs/idRefList"
+        }
+      }
+    },
+    "stockCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "generated_at",
+        "input_symbol",
+        "normalized_symbol",
+        "overall_status",
+        "identity",
+        "quote",
+        "fundamentals",
+        "discussions",
+        "signal",
+        "data_quality"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "input_symbol": {
+          "type": "string",
+          "pattern": "^(?:[sS][hH]|[sS][zZ]|[bB][jJ])?[0-9]{6}$"
+        },
+        "normalized_symbol": {
+          "type": "string",
+          "pattern": "^(SH|SZ|BJ)[0-9]{6}$"
+        },
+        "overall_status": {
+          "const": "unavailable"
+        },
+        "identity": {
+          "$ref": "#/$defs/identitySection"
+        },
+        "quote": {
+          "$ref": "#/$defs/quoteSection"
+        },
+        "fundamentals": {
+          "$ref": "#/$defs/skippedSection"
+        },
+        "discussions": {
+          "$ref": "#/$defs/skippedSection"
+        },
+        "signal": {
+          "$ref": "#/$defs/skippedSection"
+        },
+        "data_quality": {
+          "$ref": "#/$defs/dataQualitySection"
+        }
+      }
+    },
+    "errorEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error_schema_version",
+        "type",
+        "title",
+        "detail",
+        "error_code",
+        "exit_code",
+        "issues",
+        "trace_id"
+      ],
+      "properties": {
+        "error_schema_version": {
+          "const": "1.0.0"
+        },
+        "type": {
+          "enum": [
+            "stock_card_input_error",
+            "stock_card_validation_error"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exit_code": {
+          "enum": [
+            2,
+            4
+          ]
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/issueRecord"
+          },
+          "minItems": 1
+        },
+        "trace_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "stock_card_input_error"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "exit_code": {
+                "const": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "stock_card_validation_error"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "exit_code": {
+                "const": 4
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

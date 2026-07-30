@@ -1,0 +1,315 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-07-29T12:00:00+00:00",
+  "input_symbol": "600519",
+  "normalized_symbol": "SH600519",
+  "overall_status": "unavailable",
+  "identity": {
+    "status": "partial",
+    "data": {
+      "code": {
+        "value": "600519",
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": ["derivation-symbol"],
+        "corroboration_status": "unverifiable",
+        "freshness": "not_applicable",
+        "issue_refs": [],
+        "observation_status": "derived"
+      },
+      "name": {
+        "value": null,
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": [],
+        "corroboration_status": "unverifiable",
+        "freshness": "unknown",
+        "issue_refs": ["issue-name"],
+        "observation_status": "unavailable"
+      },
+      "exchange": {
+        "value": "SSE",
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": ["derivation-symbol"],
+        "corroboration_status": "unverifiable",
+        "freshness": "not_applicable",
+        "issue_refs": [],
+        "observation_status": "derived"
+      },
+      "security_type": {
+        "value": "a_share",
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": ["derivation-symbol"],
+        "corroboration_status": "unverifiable",
+        "freshness": "not_applicable",
+        "issue_refs": [],
+        "observation_status": "derived"
+      },
+      "currency": {
+        "value": "CNY",
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": ["derivation-symbol"],
+        "corroboration_status": "unverifiable",
+        "freshness": "not_applicable",
+        "issue_refs": [],
+        "observation_status": "derived"
+      },
+      "industry": {
+        "value": null,
+        "unit": null,
+        "as_of": null,
+        "evidence_refs": [],
+        "derivation_refs": [],
+        "corroboration_status": "unverifiable",
+        "freshness": "not_applicable",
+        "issue_refs": ["issue-industry"],
+        "observation_status": "skipped"
+      }
+    },
+    "issues": ["issue-name", "issue-industry"]
+  },
+  "quote": {
+    "status": "unavailable",
+    "data": {
+      "market_snapshot": {
+        "current": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "change": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "percent": {
+          "value": null,
+          "unit": "percentage_point",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "previous_close": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "open": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "high": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "low": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "volume": {
+          "value": null,
+          "unit": "share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "amount": {
+          "value": null,
+          "unit": "CNY",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "market_time": {
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        }
+      },
+      "valuation_snapshot": {
+        "market_capital": {
+          "value": null,
+          "unit": "CNY",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "pe_ttm": {
+          "value": null,
+          "unit": "ratio",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "pb": {
+          "value": null,
+          "unit": "ratio",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "eps": {
+          "value": null,
+          "unit": "CNY/share",
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "valuation_as_of": {
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        },
+        "valuation_basis": {
+          "value": null,
+          "unit": null,
+          "as_of": null,
+          "evidence_refs": [],
+          "derivation_refs": [],
+          "corroboration_status": "unverifiable",
+          "freshness": "unknown",
+          "issue_refs": ["issue-quote"],
+          "observation_status": "unavailable"
+        }
+      }
+    },
+    "issues": ["issue-quote"]
+  },
+  "fundamentals": {
+    "status": "skipped",
+    "data": null,
+    "issues": ["issue-fundamentals"]
+  },
+  "discussions": {
+    "status": "skipped",
+    "data": null,
+    "issues": ["issue-discussions"]
+  },
+  "signal": {
+    "status": "skipped",
+    "data": null,
+    "issues": ["issue-signal"]
+  },
+  "data_quality": {
+    "status": "complete",
+    "data": {
+      "sources": [],
+      "evidence": [],
+      "derivations": [
+        {
+          "derivation_id": "derivation-symbol",
+          "derivation_type": "symbol_resolution",
+          "rule_id": "a_share_symbol_ranges_2026-07-29",
+          "input_refs": [
+            {
+              "path": "/input_symbol",
+              "expected_type": "string",
+              "role": "input"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "issue_id": "issue-fixed",
+          "issue_code": "quote_provider_unavailable",
+          "severity": "warning",
+          "message": "No usable quote data is available.",
+          "path": "/quote",
+          "source_id": null,
+          "attempt_id": null,
+          "evidence_refs": []
+        }
+      ],
+      "provider_attempts": []
+    },
+    "issues": []
+  }
+}
