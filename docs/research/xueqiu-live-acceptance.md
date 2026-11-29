@@ -6,6 +6,8 @@
 
 北京时间 2026-11-29 12:56（洛杉矶 11-28 20:56），从实际 `stock-card --provider xueqiu` 入口分别查询 SH600519 贵州茅台、SZ000001 平安银行、BJ920002 万达轴承。当时未配置会话，三份卡片均通过结构和语义校验，标准错误为空。每个标的一次请求，均为 HTTP 400、`authentication_failed`、CLI 退出码 3，返回的雪球证据条数均为 0。这次记录用于核对认证和错误输出，交易时段验收仍待执行。
 
+北京时间 2026-11-29（周日）13:10:10 至 13:10:14，在已通过微信登录的 Codex 内置浏览器中，依次访问了采样程序使用的雪球行情接口 `stock.xueqiu.com/v5/stock/quote.json`。SH600519、SZ000001、BJ920002 三次响应的雪球业务码均为 0，返回的证券代码均与查询一致。`timestamp`、`current`、`last_close`、`percent`、`volume`、`amount` 均为有限数值。此次休市预检核实了浏览器会话可读取三地行情。成交量单位、盘中更新情况和盘后稳定性仍待交易日对照。同期后台采样程序的会话状态为 `configured: false`。
+
 证券标识另可核对[上交所公司公告](https://www.sse.com.cn/assortment/stock/list/info/announcement/index.shtml?productId=600519)、[深交所披露的平安银行报告](https://disc.static.szse.cn/disc/disk03/finalpage/2026-08-15/c351dfd7-cc8c-4c32-8002-cd22f3576814.PDF)、[北交所披露的万达轴承公告](https://www.bse.cn/uploads/6/file/public/202611/20261127172133_co58rgnqgx.pdf)。
 
 ## 2026-11-30 单日采样
