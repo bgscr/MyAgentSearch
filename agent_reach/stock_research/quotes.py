@@ -22,6 +22,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
 
 from .symbols import ResolvedSymbol
+from .xueqiu_session import cookie_header
 
 _MAX_BYTES = 64 * 1024
 _SHANGHAI = timezone(timedelta(hours=8))
@@ -210,13 +211,6 @@ class TencentQuoteProvider:
         )
 
 
-def _configured_cookie() -> str | None:
-    from agent_reach.config import Config
-
-    value = Config(read_only=True).get("xueqiu_cookie")
-    return value if isinstance(value, str) else None
-
-
 class XueqiuQuoteProvider:
     """Keep undocumented units, valuation bases and timestamp semantics unselected."""
 
@@ -229,7 +223,7 @@ class XueqiuQuoteProvider:
     def __init__(
         self,
         transport: Transport = _http_get,
-        cookie_reader: Callable[[], str | None] = _configured_cookie,
+        cookie_reader: Callable[[], str | None] = cookie_header,
     ):
         self.transport = transport
         self.cookie_reader = cookie_reader

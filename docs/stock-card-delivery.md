@@ -36,6 +36,31 @@ $card.data_quality.data.sources | Select-Object provider, publisher
 | 3 | 已生成卡片，行情来源未提供可选用的核心数据。 |
 | 4 | 卡片未通过结构或语义校验，返回错误对象。 |
 
+### 在本机使用已获授权的雪球会话
+
+Windows 用户可在本地 PowerShell 窗口运行以下命令，在隐藏输入提示中输入已获授权的 `xq_a_token` 值。当前 Windows 用户在本机启动的其他进程（包括已打开的 Codex）可以读取这项专用凭据。配置成功后可以关闭终端。[Windows 凭据存储](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw)
+
+```powershell
+agent-reach configure xueqiu-session
+agent-reach configure xueqiu-session --status
+```
+
+`--status` 仅在本地检查是否已有配置，输出 `{"configured": true}` 或 `{"configured": false}`。授权到期时重新运行配置命令可更换令牌。采样结束后用 `agent-reach configure xueqiu-session --clear` 移除这个 Windows 凭据。若此前设置过环境变量或旧配置文件中的 `xueqiu_cookie`，这些独立来源仍需在原处管理。
+
+仅在一个临时终端使用时，也可以使用 PowerShell 7.1 或更高版本的掩码输入。查询按顺序使用当前进程的 `XUEQIU_COOKIE`、Windows 专用凭据及 `~/.agent-reach/config.yaml` 中的旧配置。
+
+```powershell
+try {
+    $env:XUEQIU_COOKIE = 'xq_a_token=' + (Read-Host '雪球 xq_a_token' -MaskInput)
+    if ($env:XUEQIU_COOKIE -eq 'xq_a_token=') { throw '没有输入会话令牌' }
+    agent-reach stock-card SH600519 --provider xueqiu
+} finally {
+    Remove-Item -LiteralPath Env:XUEQIU_COOKIE -ErrorAction SilentlyContinue
+}
+```
+
+采样命令也需要在同一个 `try` 块内运行，以便继承该会话。请只分享脱敏采样结果，令牌留在本机。
+
 ## 交付记录和验收入口
 
 | 工作 | 验收入口与状态 |
@@ -52,6 +77,8 @@ $card.data_quality.data.sources | Select-Object provider, publisher
 开发环境使用 Graphify 0.9.123、RTK 1.2.1、pytest 9.2.0、Ruff 0.17.6 和 mypy 2.4.1。Python 开发工具及类型声明的精确版本见 [constraints.txt](../constraints.txt)。
 
 ## 留待后续的工作
+
+雪球两项实测的准备状态、下一交易窗口、脱敏记录位置和判断标准见[雪球验收记录](research/xueqiu-live-acceptance.md)。
 
 - **雪球正常交易时段**。需要用获准会话在沪、深、北三个市场记录脱敏观测，确认时间、单位和北交所返回代码。完成条件是三条雪球命令均取得可复核的实际结果。[#7](https://github.com/bgscr/MyAgentSearch/issues/7)
 - **雪球盘后口径**。正常时段验收通过后，再比较沪深 15:00–15:05、15:05–15:30、15:30 后的数据及北交所 15:00 后的表现。确认价格、量和额各自覆盖的阶段后再调整适配器。[#8](https://github.com/bgscr/MyAgentSearch/issues/8)

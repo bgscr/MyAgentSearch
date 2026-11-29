@@ -123,7 +123,8 @@ def test_tencent_invalid_fields_do_not_become_normalized_facts():
     assert "invalid_quote_field" in candidate["issue_codes"]
 
 
-def test_xueqiu_audit_only_contains_minimized_native_evidence():
+def test_xueqiu_audit_only_contains_minimized_native_evidence(monkeypatch, isolated_home):
+    monkeypatch.setenv("XUEQIU_COOKIE", "xq_a_token=synthetic-secret")
     body = json.dumps(
         {
             "data": {
@@ -143,12 +144,11 @@ def test_xueqiu_audit_only_contains_minimized_native_evidence():
 
     def transport(url, headers, _timeout):
         assert url == "https://stock.xueqiu.com/v5/stock/quote.json?symbol=SH600519&extend=detail"
-        assert headers["Cookie"] == "token=synthetic-secret"
+        assert headers["Cookie"] == "xq_a_token=synthetic-secret"
         return Response(200, body)
 
-    attempts, (candidate,) = collect(
-        XueqiuQuoteProvider(transport, lambda: "token=synthetic-secret")
-    )
+    attempts, (candidate,) = collect(XueqiuQuoteProvider(transport))
+    assert not (isolated_home / ".agent-reach").exists()
     assert candidate["source"]["access_class"] == "approved_unofficial"
     assert candidate["source"]["authorization_status"] == "unverified"
     assert candidate["evidence"]["market_time"] is None

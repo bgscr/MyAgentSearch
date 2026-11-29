@@ -155,9 +155,14 @@ def main(
     p_conf.add_argument("key", nargs="?", default=None,
                         choices=["proxy", "github-token", "groq-key", "openai-key",
                                  "twitter-cookies", "youtube-cookies",
-                                 "xhs-cookies"],
+                                 "xhs-cookies", "xueqiu-session"],
                         help="What to configure (omit if using --from-browser)")
     p_conf.add_argument("value", nargs="*", help="The value(s) to set")
+    session_actions = p_conf.add_mutually_exclusive_group()
+    session_actions.add_argument("--status", action="store_true",
+                                 help="Check local xueqiu-session configuration")
+    session_actions.add_argument("--clear", action="store_true",
+                                 help="Clear xueqiu-session from Windows Credential Manager")
     p_conf.add_argument("--from-browser", metavar="BROWSER",
                         choices=["chrome", "firefox", "edge", "brave", "opera"],
                         help="Extract cookies for one explicitly selected platform")
@@ -225,6 +230,12 @@ def main(
     _add_stock_card_arguments(p_stock_card)
 
     args = parser.parse_args()
+
+    if args.command == "configure":
+        if (args.status or args.clear) and args.key != "xueqiu-session":
+            p_conf.error("--status/--clear require xueqiu-session")
+        if args.key == "xueqiu-session" and (args.value or args.from_browser):
+            p_conf.error("xueqiu-session accepts a token only at the private prompt")
 
     if args.command == "configure" and args.from_browser:
         if not args.platform:
@@ -1316,6 +1327,46 @@ def _detect_environment():
     return "server" if indicators >= 2 else "local"
 
 
+def _cmd_xueqiu_session(args):
+    import getpass
+    import warnings
+
+    from agent_reach.stock_research import xueqiu_session
+
+    if args.status:
+        try:
+            configured = xueqiu_session.session_configured()
+        except Exception:
+            print("无法检查本地雪球会话配置", file=sys.stderr)
+            raise SystemExit(1) from None
+        print(json.dumps({"configured": configured}))
+        if not configured:
+            raise SystemExit(3)
+        return
+    if sys.platform != "win32":
+        print("本平台可通过进程环境变量 XUEQIU_COOKIE 提供会话", file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        if args.clear:
+            xueqiu_session.clear_windows_token()
+            print("已清除 Windows 凭据管理器中的雪球会话")
+            return
+        if not sys.stdin.isatty():
+            print("请在本机交互式终端中输入雪球会话令牌", file=sys.stderr)
+            raise SystemExit(2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            token = getpass.getpass("雪球 xq_a_token（输入时隐藏）: ")
+        xueqiu_session.save_windows_token(token)
+    except (getpass.GetPassWarning, EOFError, KeyboardInterrupt):
+        print("未保存雪球会话", file=sys.stderr)
+        raise SystemExit(1) from None
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+    print("雪球会话已保存到当前 Windows 用户的凭据管理器")
+
+
 def _cmd_configure(args):
     """Set a config value and test it, or auto-extract from browser."""
     import shutil
@@ -1323,6 +1374,9 @@ def _cmd_configure(args):
 
     from agent_reach.config import Config
 
+    if getattr(args, "key", None) == "xueqiu-session":
+        _cmd_xueqiu_session(args)
+        return
     config = Config()
 
     # ── Auto-extract from browser ──
@@ -1768,6 +1822,19 @@ def _cmd_uninstall(args):
 
     removed_any = False
     mcporter_cleanup_skipped = False
+
+    if sys.platform == "win32" and not keep_config:
+        from agent_reach.stock_research.xueqiu_session import clear_windows_token
+
+        if dry_run:
+            print("[dry-run] Would remove any stock-card Xueqiu session from Windows Credential Manager")
+        else:
+            try:
+                if clear_windows_token():
+                    removed_any = True
+                    print("  Removed stock-card Xueqiu session from Windows Credential Manager")
+            except OSError as exc:
+                print(f"  {exc}", file=sys.stderr)
 
     # ── 1. Config directory (~/.agent-reach/) ──
     config_dir = os.path.expanduser("~/.agent-reach")

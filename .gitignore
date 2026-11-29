@@ -14,6 +14,7 @@ build/
 uv.lock
 .venv/
 .smoke/
+/artifacts/xueqiu-acceptance/
 
 # Share the graph and its durable notes. Each checkout builds its own indexes.
 graphify-out/cache/

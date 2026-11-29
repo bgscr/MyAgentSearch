@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## 1.5.0+myagentsearch.2 · 2026-11-28
+
+- Windows 上可用掩码输入配置雪球行情会话，存入当前用户的凭据管理器。仓库提供指定交易日的三市场取样、盘后对照和本地脱敏记录。[雪球验收记录](docs/research/xueqiu-live-acceptance.md)
+
 ## 1.5.0+myagentsearch.1 · 2026-11-28
 
 - 新增 `agent-reach stock-card` 公开行情查询，覆盖沪、深、北 A 股。默认使用腾讯财经，雪球可单独选择。输出包含行情时间、证据、交易阶段和各字段质量状态。[命令与交付记录](docs/stock-card-delivery.md)

@@ -7,3 +7,4 @@ docs/wechat-group-qr.jpg
 .pytest_cache/
 dist/
 build/
+artifacts/xueqiu-acceptance/

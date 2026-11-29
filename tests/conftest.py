@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Suite-wide containment for tests that exercise user-facing installers."""
 
+from uuid import uuid4
+
 import pytest
 
 from agent_reach.config import Config
@@ -42,7 +44,10 @@ def isolated_home(tmp_path, monkeypatch):
 def isolated_xueqiu_cookie_jar(monkeypatch):
     """Prevent the module-level Xueqiu session from leaking between tests."""
     from agent_reach.channels import xueqiu
+    from agent_reach.stock_research import xueqiu_session
 
+    monkeypatch.delenv("XUEQIU_COOKIE", raising=False)
+    monkeypatch.setattr(xueqiu_session, "_TARGET", f"MyAgentSearch-tests/{uuid4()}")
     xueqiu._cookie_jar.clear()
     monkeypatch.setattr(xueqiu, "_cookies_initialized", False)
     yield
