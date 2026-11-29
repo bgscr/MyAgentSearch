@@ -216,3 +216,90 @@ def test_public_cli_ticket(request_args, monkeypatch, capsys):
     raw = (args.root / ".myagentsearch/attempts" / ticket["attempt"] / "result.json").read_bytes()
     assert ticket["sha256"] == sha256(raw).hexdigest()
     assert ticket["status"] == json.loads(raw)["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "CURRENT",
+        "head",
+        "Latest",
+        "n-a",
+        "NA",
+        "None",
+        "null",
+        "unavailable",
+        "undefined",
+        "UNKNOWN",
+        "unspecified",
+        "unversioned",
+    ],
+)
+def test_placeholder_is_not_an_official_version(request_args, version):
+    fixture(request_args, [{**row(), "version": version}])
+    _, packet = result(request_args)
+    assert packet["status"] == "invalid_response" and packet["candidates"] == []
+
+
+@pytest.mark.parametrize(
+    "raw", [b"{", b'{"contract":"synthetic-sse-directory.v1","outcome":"unexpected","rows":[]}']
+)
+def test_zero_deadline_never_reads_even_malformed_fixture(request_args, monkeypatch, raw):
+    request_args.fixture.write_bytes(raw)
+    request_args.timeout_ms = 0
+
+    def forbidden_read(*args, **kwargs):
+        pytest.fail("read after discovery deadline")
+
+    monkeypatch.setattr(exporter.FixtureDirectory, "read", forbidden_read)
+    _, packet = result(request_args)
+    assert packet["status"] == "timeout" and packet["candidates"] == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX directory descriptors and link publication")
+def test_posix_directory_sync_precedes_terminal_result(tmp_path, monkeypatch):
+    from agent_reach.announcement_files import publish
+
+    events = []
+    mkdir, link, unlink, fsync = os.mkdir, os.link, os.unlink, os.fsync
+
+    def tracked_mkdir(name, mode, *, dir_fd):
+        mkdir(name, mode, dir_fd=dir_fd)
+        events.append(("mkdir", name, dir_fd))
+
+    def tracked_link(src, dst, *, src_dir_fd, dst_dir_fd, follow_symlinks):
+        link(
+            src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd, follow_symlinks=follow_symlinks
+        )
+        events.append(("link", dst, dst_dir_fd))
+
+    def tracked_unlink(name, *, dir_fd):
+        unlink(name, dir_fd=dir_fd)
+        events.append(("unlink", name, dir_fd))
+
+    def tracked_sync(fd):
+        fsync(fd)
+        events.append(("sync", None, fd))
+
+    attempt = "1" * 32
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "mkdir", tracked_mkdir)
+        patch.setattr(os, "link", tracked_link)
+        patch.setattr(os, "unlink", tracked_unlink)
+        patch.setattr(os, "fsync", tracked_sync)
+        publish(tmp_path, attempt, b"result", b"locators")
+
+    mutations = []
+    for i, (operation, name, fd) in enumerate(events):
+        if operation != "sync":
+            mutations.append((operation, name))
+            assert events[i + 1] == ("sync", None, fd)
+    assert mutations == [
+        ("mkdir", ".myagentsearch"),
+        ("mkdir", "attempts"),
+        ("mkdir", attempt),
+        ("link", "locators.json"),
+        ("unlink", "locators.json.tmp"),
+        ("link", "result.json"),
+        ("unlink", "result.json.tmp"),
+    ]

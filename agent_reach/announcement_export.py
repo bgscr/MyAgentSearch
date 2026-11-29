@@ -17,6 +17,22 @@ from uuid import uuid4
 from agent_reach.announcement_files import publish, read_fixture
 
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+NON_VERSIONS = frozenset(
+    {
+        "current",
+        "head",
+        "latest",
+        "n-a",
+        "na",
+        "none",
+        "null",
+        "unavailable",
+        "undefined",
+        "unknown",
+        "unspecified",
+        "unversioned",
+    }
+)
 SOURCE = re.compile(
     r"https://www\.sse\.com\.cn/disclosure/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:pdf|PDF|html|htm)"
 )
@@ -113,6 +129,7 @@ def _candidate(row: dict, request: Request) -> str | None:
         publisher not in {"issuer:" + ticker, "sse"}
         or not TOKEN.fullmatch(document)
         or not TOKEN.fullmatch(revision)
+        or revision.casefold() in NON_VERSIONS
         or len(url) > 512
         or not SOURCE.fullmatch(url)
     ):

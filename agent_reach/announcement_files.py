@@ -84,6 +84,8 @@ class Directories:
             except FileExistsError:
                 if exclusive:
                     raise
+            # Persist the child name, including a directory just created by a competing writer.
+            os.fsync(parent)
         descriptor = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
         self.stack.callback(os.close, descriptor)
         return descriptor
@@ -161,4 +163,6 @@ def _write_new(owned, dest, data):
     else:
         # link() provides atomic no-replace publication on POSIX.
         os.link(stage, dest, src_dir_fd=owned, dst_dir_fd=owned, follow_symlinks=False)
+        os.fsync(owned)
         os.unlink(stage, dir_fd=owned)
+        os.fsync(owned)
