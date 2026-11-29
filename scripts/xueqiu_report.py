@@ -12,7 +12,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from agent_reach.stock_research.sessions import SHANGHAI
+from agent_reach.stock_research.sessions import SHANGHAI, analyze_time
 
 if __package__:
     from .xueqiu_acceptance import SYMBOLS, WINDOWS
@@ -20,10 +20,10 @@ else:
     from xueqiu_acceptance import SYMBOLS, WINDOWS
 
 BAD = object()
-WINDOW_NAMES = {
-    "normal": "连续竞价",
-    "intermission": "盘后间隔",
-    "fixed-price": "盘后定价",
+PHASE_NAMES = {
+    "continuous_trading": "连续竞价",
+    "post_close_intermission": "盘后间隔",
+    "post_close_fixed_price": "盘后定价",
     "closed": "收市后",
 }
 LOG_STATUS = {
@@ -251,7 +251,7 @@ def _entries(directory, day):
                 if not log
                 else "日程记录无效"
             )
-            if valid and log and log[-1]["status"] == "finished":
+            if valid and log:
                 for key, label in (("xueqiu_exit", "雪球"), ("reference_exit", "参照")):
                     code = log[-1].get(key)
                     if type(code) is int and code in (0, 1, 2, 3, 4):
@@ -260,18 +260,19 @@ def _entries(directory, day):
                         status += f" · {label}" + ("超时" if code == "timeout" else "启动失败")
         stamp = _timestamp(primary.get("started_at")) if isinstance(primary, dict) else None
         ordering = stamp.strftime("%H:%M:%S") if stamp and stamp.date() == day else clock
+        slot_time = stamp if clock == "自主采样" else _timestamp(f"{day}T{clock}:00+08:00")
         result.append(
             (
                 ordering,
                 clock,
                 sid,
-                window,
+                slot_time,
                 status,
                 primary,
                 _load(directory / f"{sid}.reference.json"),
             )
         )
-    return sorted(result, key=lambda item: (item[0], item[2], item[3]))
+    return sorted(result, key=lambda item: (item[0], item[2]))
 
 
 def write_report(directory: Path, day: date) -> Path:
@@ -292,14 +293,26 @@ def write_report(directory: Path, day: date) -> Path:
             [
                 f"## {exchange} · {symbol}",
                 "",
-                "| 计划时间 / 样本编号 | 窗口 | 日程 | 雪球实采 | HTTP | 来源行情时间候选 | 现价 (差) | 成交量 (差) | 成交额 (差) | 腾讯参照 |",
+                "| 计划时间 / 样本编号 | 交易阶段 | 日程 | 雪球实采 | HTTP | 来源行情时间候选 | 现价 (差) | 成交量 (差) | 成交额 (差) | 腾讯参照 |",
                 "|---|---|---|---|---|---|---:|---:|---:|---|",
             ]
         )
         previous: dict[str, Decimal] = {}
-        for _, clock, sid, window, run_status, primary, reference in entries:
+        for _, clock, sid, slot_time, run_status, primary, reference in entries:
+            phase = "unknown"
+            if slot_time and slot_time.date() == day:
+                phase = analyze_time(
+                    exchange, None, slot_time, "unknown", "unknown", "unknown"
+                ).session_phase
             status, http, stamp, values, eligible = _row(primary, symbol, day)
-            columns = [f"{clock} / {sid}", WINDOW_NAMES[window], run_status, status, http, stamp]
+            columns = [
+                f"{clock} / {sid}",
+                PHASE_NAMES.get(phase, "未知"),
+                run_status,
+                status,
+                http,
+                stamp,
+            ]
             for field in ("current", "volume", "amount"):
                 value = values.get(field)
                 columns.append(_numeric_cell(value, previous.get(field) if eligible else None))

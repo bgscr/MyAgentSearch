@@ -94,7 +94,9 @@ def test_unfinished_denied_missing_and_sessionless_are_distinct(tmp_path):
     journal = log(tmp_path, "1000", "started")
     with journal.open("a") as stream:
         stream.write('{"status":"fin')
-    log(tmp_path, "1002", "session_required")
+    journal = log(tmp_path, "1002", "session_required")
+    event = json.loads(journal.read_text())
+    journal.write_text(json.dumps({**event, "reference_exit": 0}) + "\n")
     path = primary(tmp_path, "1454", 8)
     obj = json.loads(path.read_text())
     obj["rows"][0].update(
@@ -103,9 +105,22 @@ def test_unfinished_denied_missing_and_sessionless_are_distinct(tmp_path):
     )
     path.write_text(json.dumps(obj))
     text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
-    assert "已开始，未见结束" in text and "缺少会话" in text
+    assert "已开始，未见结束" in text and "缺少会话 · 参照 0" in text
     assert "认证被拒 | 400 | — | — | — | — | 未采" in text
     assert "未见日程记录" in text
+
+
+def test_post_close_rows_use_each_exchanges_own_phase(tmp_path):
+    report = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    shanghai, shenzhen_beijing = report.split("## SZSE")
+    shenzhen, beijing = shenzhen_beijing.split("## BSE")
+    for section in (shanghai, shenzhen):
+        assert "202611301502 | 盘后间隔" in section
+        assert "202611301512 | 盘后定价" in section
+        assert "202611301535 | 收市后" in section
+    for clock in ("1502", "1512", "1525", "1535"):
+        assert f"20261130{clock} | 收市后" in beijing
+    assert "202611301454 | 连续竞价" in beijing
 
 
 def test_malformed_data_and_injected_text_never_reach_report(tmp_path):

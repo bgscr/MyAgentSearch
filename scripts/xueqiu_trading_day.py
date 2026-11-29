@@ -79,15 +79,15 @@ def capture_day(plan, destination, *, now, sleep, has_session, probe=run_probe):
                 record("missed")
                 continue
             try:
-                ready = has_session()
+                session_issue = None if has_session() else "session_required"
             except (OSError, ValueError, RuntimeError):
-                record("session_check_failed")
-                continue
-            if not ready:
-                record("session_required")
-                continue
-            record("started")
+                session_issue = "session_check_failed"
             common = ["--output-dir", str(destination), "--sample-id", sample]
+            record("started")
+            if session_issue:
+                reference_exit = probe("xueqiu_reference.py", common)
+                record(session_issue, reference_exit=reference_exit)
+                continue
             with ThreadPoolExecutor(max_workers=2) as pool:
                 primary = pool.submit(probe, "xueqiu_acceptance.py", [*common, "--window", window])
                 reference = pool.submit(probe, "xueqiu_reference.py", common)
