@@ -1,6 +1,7 @@
 # RTK - Rust Token Killer (Codex CLI)
 
-**Usage**: Token-optimized CLI proxy for shell commands.
+This project uses the OSS edition of RTK as a token-optimized CLI proxy.
+The Windows development environment was verified with [RTK v1.2.1](https://github.com/rtk-ai/rtk/releases/tag/v1.2.1).
 
 ## Rule
 
@@ -28,5 +29,5 @@ rtk proxy <cmd>     # Run raw command without filtering
 ```bash
 rtk --version
 rtk gain
-which rtk
+rtk git rev-parse --show-toplevel
 ```

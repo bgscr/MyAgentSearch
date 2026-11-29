@@ -2,3 +2,8 @@
 .codex/hooks.json
 docs/assets/
 docs/wechat-group-qr.jpg
+.venv/
+.smoke/
+.pytest_cache/
+dist/
+build/

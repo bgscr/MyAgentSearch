@@ -6,6 +6,20 @@ import pytest
 from agent_reach.config import Config
 
 
+@pytest.fixture
+def make_symlink():
+    """Skip only when the Windows account lacks symlink privileges."""
+    def create(link, target, *, target_is_directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=target_is_directory)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("Windows account lacks permission to create symlinks")
+            raise
+
+    return create
+
+
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     """Redirect every common home/config root before each test runs."""

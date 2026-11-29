@@ -6,17 +6,21 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - os: windows-latest
+            python-version: "3.12"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -36,10 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -68,7 +72,7 @@ jobs:
       - name: Smoke-install wheel into clean venv
         run: |
           python -m venv /tmp/smoke
-          /tmp/smoke/bin/pip install --quiet -c constraints.txt dist/*.whl
+          /tmp/smoke/bin/pip install --quiet -c constraints.txt dist/*.whl pytest
           /tmp/smoke/bin/agent-reach version
           cd /tmp && /tmp/smoke/bin/python - <<'PY'
           import json
@@ -84,16 +88,20 @@ jobs:
           json.loads(schema.read_text(encoding="utf-8"))
 
           result = subprocess.run(
-              ["/tmp/smoke/bin/agent-reach", "stock-card", "600519"],
+              ["/tmp/smoke/bin/agent-reach", "stock-card", "SH000001"],
               cwd="/tmp",
               capture_output=True,
               text=True,
               check=False,
           )
-          assert result.returncode == 3, result
+          assert result.returncode == 2, result
           assert result.stderr == "", result.stderr
           payload = json.loads(result.stdout)
-          assert payload["normalized_symbol"] == "SH600519"
-          assert payload["quote"]["status"] == "unavailable"
+          assert payload["error_code"] == "symbol_exchange_mismatch"
+          from agent_reach.stock_research import validate_output
+          validate_output(payload)
           print("stock-card schema resource and clean-wheel CLI smoke OK")
           PY
+          cd /tmp
+          /tmp/smoke/bin/python -I -m pytest --import-mode=importlib -q \
+            "$GITHUB_WORKSPACE"/tests/test_stock*.py

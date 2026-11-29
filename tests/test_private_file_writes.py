@@ -44,11 +44,10 @@ def test_atomic_private_text_write_preserves_old_file_on_replace_failure(
     assert list(target.parent.glob(".secret.txt.*.tmp")) == []
 
 
-def test_legacy_xfetch_sync_refuses_target_symlink(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    session_path = tmp_path / ".config" / "xfetch" / "session.json"
+def test_legacy_xfetch_sync_refuses_target_symlink(isolated_home, monkeypatch):
+    session_path = isolated_home / ".config" / "xfetch" / "session.json"
     session_path.parent.mkdir(parents=True)
-    victim = tmp_path / "victim.json"
+    victim = isolated_home / "victim.json"
     victim.write_text('{"keep": "unchanged"}', encoding="utf-8")
     try:
         session_path.symlink_to(victim)
@@ -60,11 +59,10 @@ def test_legacy_xfetch_sync_refuses_target_symlink(tmp_path, monkeypatch):
     assert session_path.is_symlink()
 
 
-def test_legacy_xfetch_sync_refuses_parent_symlink(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    config_dir = tmp_path / ".config"
+def test_legacy_xfetch_sync_refuses_parent_symlink(isolated_home, monkeypatch):
+    config_dir = isolated_home / ".config"
     config_dir.mkdir()
-    victim_dir = tmp_path / "victim-dir"
+    victim_dir = isolated_home / "victim-dir"
     victim_dir.mkdir()
     xfetch_dir = config_dir / "xfetch"
     try:
@@ -77,11 +75,10 @@ def test_legacy_xfetch_sync_refuses_parent_symlink(tmp_path, monkeypatch):
     assert xfetch_dir.is_symlink()
 
 
-def test_legacy_xfetch_sync_refuses_ancestor_symlink(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    victim_dir = tmp_path / "victim-config"
+def test_legacy_xfetch_sync_refuses_ancestor_symlink(isolated_home, monkeypatch):
+    victim_dir = isolated_home / "victim-config"
     victim_dir.mkdir()
-    config_dir = tmp_path / ".config"
+    config_dir = isolated_home / ".config"
     try:
         config_dir.symlink_to(victim_dir, target_is_directory=True)
     except OSError:
@@ -93,10 +90,9 @@ def test_legacy_xfetch_sync_refuses_ancestor_symlink(tmp_path, monkeypatch):
 
 
 def test_legacy_xfetch_sync_refuses_oversized_existing_session(
-    tmp_path, monkeypatch
+    isolated_home, monkeypatch
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    session_path = tmp_path / ".config" / "xfetch" / "session.json"
+    session_path = isolated_home / ".config" / "xfetch" / "session.json"
     session_path.parent.mkdir(parents=True)
     previous = json.dumps({"untrusted": "x" * (1024 * 1024)})
     session_path.write_text(previous, encoding="utf-8")
@@ -105,11 +101,10 @@ def test_legacy_xfetch_sync_refuses_oversized_existing_session(
     assert session_path.read_text(encoding="utf-8") == previous
 
 
-def test_legacy_bird_sync_refuses_target_symlink(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    env_path = tmp_path / ".config" / "bird" / "credentials.env"
+def test_legacy_bird_sync_refuses_target_symlink(isolated_home, monkeypatch):
+    env_path = isolated_home / ".config" / "bird" / "credentials.env"
     env_path.parent.mkdir(parents=True)
-    victim = tmp_path / "victim.env"
+    victim = isolated_home / "victim.env"
     victim.write_text("KEEP=unchanged\n", encoding="utf-8")
     try:
         env_path.symlink_to(victim)
@@ -122,9 +117,8 @@ def test_legacy_bird_sync_refuses_target_symlink(tmp_path, monkeypatch):
 
 
 def test_xhs_cookie_editor_json_ignores_non_xhs_domains(
-    tmp_path, monkeypatch, capsys
+    isolated_home, monkeypatch, capsys
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr("shutil.which", lambda name: None)
     exported = [
         {
@@ -155,7 +149,7 @@ def test_xhs_cookie_editor_json_ignores_non_xhs_domains(
 
     cli._configure_xhs_cookies(json.dumps(exported))
 
-    cookie_path = tmp_path / ".agent-reach" / "xhs-cookies.json"
+    cookie_path = isolated_home / ".agent-reach" / "xhs-cookies.json"
     saved = json.loads(cookie_path.read_text(encoding="utf-8"))
     assert [cookie["name"] for cookie in saved] == ["web_session", "a1"]
     output = capsys.readouterr().out
@@ -164,9 +158,8 @@ def test_xhs_cookie_editor_json_ignores_non_xhs_domains(
 
 
 def test_xhs_cookie_editor_json_fails_without_valid_xhs_cookie(
-    tmp_path, monkeypatch, capsys
+    isolated_home, monkeypatch, capsys
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(
         "shutil.which",
         lambda name: pytest.fail("invalid cookies must fail before tool lookup"),
@@ -196,19 +189,18 @@ def test_xhs_cookie_editor_json_fails_without_valid_xhs_cookie(
         )
 
     assert exc.value.code == 1
-    assert not (tmp_path / ".agent-reach" / "xhs-cookies.json").exists()
+    assert not (isolated_home / ".agent-reach" / "xhs-cookies.json").exists()
     output = capsys.readouterr().out
     assert "没有有效的 xiaohongshu.com" in output
 
 
 def test_xhs_local_fallback_refuses_target_symlink(
-    tmp_path, monkeypatch, capsys
+    isolated_home, monkeypatch, capsys
 ):
-    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr("shutil.which", lambda name: None)
-    cookie_path = tmp_path / ".agent-reach" / "xhs-cookies.json"
+    cookie_path = isolated_home / ".agent-reach" / "xhs-cookies.json"
     cookie_path.parent.mkdir()
-    victim = tmp_path / "victim.json"
+    victim = isolated_home / "victim.json"
     victim.write_text('{"keep": "unchanged"}', encoding="utf-8")
     try:
         cookie_path.symlink_to(victim)

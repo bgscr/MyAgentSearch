@@ -27,4 +27,4 @@ ruff check agent_reach tests
 mypy agent_reach
 ```
 
-5. Open PR with dependency and validation notes.
+5. Commit the verified dependency set to the fork's `main` branch.

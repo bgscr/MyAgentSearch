@@ -12,3 +12,11 @@ build/
 # Claude Code personal permission settings — local only, never commit
 .claude/settings.local.json
 uv.lock
+.venv/
+.smoke/
+
+# Share the graph and its durable notes. Each checkout builds its own indexes.
+graphify-out/cache/
+graphify-out/20??-??-??/
+graphify-out/.*
+graphify-out/manifest.json

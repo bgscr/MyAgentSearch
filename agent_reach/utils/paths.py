@@ -190,11 +190,13 @@ def render_ytdlp_fix_command() -> str:
 
     config_path = get_ytdlp_config_path()
     if sys.platform == "win32":
+        escaped_path = str(config_path).replace("'", "''")
         return (
-            f"$cfg = '{config_path}'\n"
-            "New-Item -ItemType Directory -Force -Path (Split-Path $cfg) | Out-Null\n"
-            "if (-not (Test-Path $cfg) -or -not (Select-String -Path $cfg -Pattern '--js-runtimes' -Quiet)) {\n"
-            "  Add-Content -Path $cfg -Value '--js-runtimes node'\n"
+            f"$cfg = '{escaped_path}'\n"
+            "[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($cfg)) | Out-Null\n"
+            "if (-not (Test-Path -LiteralPath $cfg) -or "
+            "-not (Select-String -LiteralPath $cfg -Pattern '^--js-runtimes node$' -Quiet)) {\n"
+            "  Add-Content -LiteralPath $cfg -Value '--js-runtimes node'\n"
             "}"
         )
     config_dir = shlex.quote(str(config_path.parent))
