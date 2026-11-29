@@ -1,8 +1,10 @@
 import getpass
+import io
 import json
 import subprocess
 import sys
 from argparse import Namespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -42,6 +44,45 @@ def test_refuses_token_argument_without_echo(monkeypatch, capsys):
         configure(monkeypatch, "test-secret")
     output = capsys.readouterr()
     assert "test-secret" not in output.err + output.out
+
+
+@pytest.mark.parametrize(
+    ("options", "configured", "expected_code", "expected_output", "expected_error"),
+    [
+        ((), False, 0, "Xueqiu session saved in Windows Credential Manager.", ""),
+        (("--clear",), True, 0, "Xueqiu session cleared from Windows Credential Manager.", ""),
+        (("--status",), True, 0, '{"configured": true}', ""),
+        (("--status",), False, 3, '{"configured": false}', ""),
+        (("--status",), OSError("fixture-token"), 1, "", "Could not check the Xueqiu session."),
+    ],
+)
+def test_xueqiu_session_ascii_redirection_preserves_result(
+    monkeypatch, options, configured, expected_code, expected_output, expected_error
+):
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="ascii", write_through=True)
+    stderr = io.TextIOWrapper(io.BytesIO(), encoding="ascii", write_through=True)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(getpass, "getpass", lambda _: "fixture-token")
+    save, clear = Mock(), Mock()
+    monkeypatch.setattr(xueqiu_session, "save_windows_token", save)
+    monkeypatch.setattr(xueqiu_session, "clear_windows_token", clear)
+    lookup = Mock(side_effect=[configured])
+    monkeypatch.setattr(xueqiu_session, "session_configured", lookup)
+
+    code = 0
+    try:
+        configure(monkeypatch, *options)
+    except SystemExit as exc:
+        code = exc.code
+    assert code == expected_code
+    assert stdout.buffer.getvalue().decode("ascii").strip() == expected_output
+    assert stderr.buffer.getvalue().decode("ascii").strip() == expected_error
+    assert save.call_count == (not options)
+    assert clear.call_count == (options == ("--clear",))
+    assert lookup.call_count == (options == ("--status",))
 
 
 @pytest.mark.parametrize("dry_run,keep_config,cleared", [

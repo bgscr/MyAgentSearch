@@ -1333,38 +1333,60 @@ def _cmd_xueqiu_session(args):
 
     from agent_reach.stock_research import xueqiu_session
 
+    def message(text: str, ascii_text: str, stream) -> None:
+        try:
+            print(text, file=stream)
+        except UnicodeEncodeError:
+            print(ascii_text, file=stream)
+
     if args.status:
         try:
             configured = xueqiu_session.session_configured()
         except Exception:
-            print("无法检查本地雪球会话配置", file=sys.stderr)
+            message("无法检查本地雪球会话配置", "Could not check the Xueqiu session.", sys.stderr)
             raise SystemExit(1) from None
         print(json.dumps({"configured": configured}))
         if not configured:
             raise SystemExit(3)
         return
     if sys.platform != "win32":
-        print("本平台可通过进程环境变量 XUEQIU_COOKIE 提供会话", file=sys.stderr)
+        message(
+            "本平台可通过进程环境变量 XUEQIU_COOKIE 提供会话",
+            "Set XUEQIU_COOKIE in this process environment.",
+            sys.stderr,
+        )
         raise SystemExit(2)
     try:
         if args.clear:
             xueqiu_session.clear_windows_token()
-            print("已清除 Windows 凭据管理器中的雪球会话")
+            message(
+                "已清除 Windows 凭据管理器中的雪球会话",
+                "Xueqiu session cleared from Windows Credential Manager.",
+                sys.stdout,
+            )
             return
         if not sys.stdin.isatty():
-            print("请在本机交互式终端中输入雪球会话令牌", file=sys.stderr)
+            message(
+                "请在本机交互式终端中输入雪球会话令牌",
+                "Enter the Xueqiu token in an interactive terminal.",
+                sys.stderr,
+            )
             raise SystemExit(2)
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             token = getpass.getpass("雪球 xq_a_token（输入时隐藏）: ")
         xueqiu_session.save_windows_token(token)
     except (getpass.GetPassWarning, EOFError, KeyboardInterrupt):
-        print("未保存雪球会话", file=sys.stderr)
+        message("未保存雪球会话", "Xueqiu session was not saved.", sys.stderr)
         raise SystemExit(1) from None
     except (ValueError, OSError) as exc:
-        print(str(exc), file=sys.stderr)
+        message(str(exc), "Could not update the Xueqiu session.", sys.stderr)
         raise SystemExit(1) from None
-    print("雪球会话已保存到当前 Windows 用户的凭据管理器")
+    message(
+        "雪球会话已保存到当前 Windows 用户的凭据管理器",
+        "Xueqiu session saved in Windows Credential Manager.",
+        sys.stdout,
+    )
 
 
 def _cmd_configure(args):

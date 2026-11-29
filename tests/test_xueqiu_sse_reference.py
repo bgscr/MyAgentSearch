@@ -47,6 +47,21 @@ def test_preserves_unknown_separately_from_zero(snapshot):
     assert fields["post_close_volume"]["display_value"] is None
     assert fields["post_close_amount"]["raw_value"] == 0
     assert fields["post_close_amount"]["display_value"] == "0"
+    assert fields["post_close_amount"]["display_decimals"] == 0
+
+
+def test_padded_suspension_code_keeps_raw_values_without_claiming_visible_quotes(snapshot):
+    snapshot["snap"][-1] = "P 1 "
+    fields = _project(snapshot)["fields"]
+    assert fields["volume"]["raw_value"] == 12350
+    assert all(field["display_value"] is None for field in fields.values())
+
+
+@pytest.mark.parametrize("quantity_index", [4, 5, 6, 7])
+def test_rejects_negative_quantities(snapshot, quantity_index):
+    snapshot["snap"][quantity_index] = -1
+    with pytest.raises(ValueError, match="numeric field"):
+        _project(snapshot)
 
 
 def test_rejects_a_snapshot_for_another_security(snapshot):

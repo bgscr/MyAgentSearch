@@ -1,11 +1,13 @@
 """Capture the requested windows on one Shanghai trading date."""
 
 import argparse
+import errno
 import json
+import os
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -49,54 +51,102 @@ def run_probe(script, args):
     return result.returncode
 
 
-def capture_day(plan, destination, *, now, sleep, has_session, probe=run_probe):
-    destination.mkdir(parents=True, exist_ok=True)
-    for target, window in plan:
-        while (remaining := (target - now()).total_seconds()) > 0:
-            sleep(min(remaining, 30))
-        sample = target.strftime("%Y%m%d%H%M")
-        # A claim prevents a restarted or duplicate runner from issuing a duplicate read.
+def _claim_slot(path, event):
+    # OS locks are released on close or process exit. An empty journal left by a
+    # stopped process is reusable; any nonempty evidence is preserved as written.
+    with path.open("a+b") as stream:
+        stream.seek(0)
         try:
-            handle = (destination / f"{sample}.slot.jsonl").open("x", encoding="utf-8")
-        except FileExistsError:
-            continue
-        with handle:
+            if sys.platform == "win32":
+                import msvcrt
 
-            def record(status, **details):
-                line = {
-                    "sample_id": sample,
-                    "window": window,
-                    "scheduled_at": target.isoformat(),
-                    "recorded_at": now().isoformat(),
-                    "status": status,
-                    **details,
-                }
-                handle.write(json.dumps(line, sort_keys=True) + "\n")
-                handle.flush()
-                print(f"{sample} {window} {status}", flush=True)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
 
-            if now() >= target + timedelta(minutes=1):
-                record("missed")
-                continue
-            try:
-                session_issue = None if has_session() else "session_required"
-            except (OSError, ValueError, RuntimeError):
-                session_issue = "session_check_failed"
-            common = ["--output-dir", str(destination), "--sample-id", sample]
-            record("started")
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                probes = {
-                    "reference_exit": pool.submit(probe, "xueqiu_reference.py", common),
-                    "exchange_exit": pool.submit(probe, "xueqiu_exchange_reference.py", common),
-                }
-                if not session_issue:
-                    probes["xueqiu_exit"] = pool.submit(
-                        probe, "xueqiu_acceptance.py", [*common, "--window", window]
-                    )
-                record(
-                    session_issue or "finished",
-                    **{k: future.result() for k, future in probes.items()},
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                return False
+            raise
+        if stream.seek(0, os.SEEK_END):
+            return False
+        stream.write((json.dumps(event, sort_keys=True) + "\n").encode("utf-8"))
+        stream.flush()
+        os.fsync(stream.fileno())
+    return True
+
+
+def _capture_slot(target, window, destination, now, sleep, has_session, probe):
+    while (remaining := (target - now()).total_seconds()) > 0:
+        sleep(min(remaining, 30))
+    sample = target.strftime("%Y%m%d%H%M")
+    deadline = target + timedelta(minutes=1)
+    started = now()
+    status = "missed" if started >= deadline else "started"
+    event = {
+        "sample_id": sample,
+        "window": window,
+        "scheduled_at": target.isoformat(),
+        "recorded_at": started.isoformat(),
+        "status": status,
+    }
+    journal = destination / f"{sample}.slot.jsonl"
+    if not _claim_slot(journal, event):
+        return
+    print(f"{sample} {window} {status}", flush=True)
+    if status == "missed":
+        return
+
+    common = ["--output-dir", str(destination), "--sample-id", sample]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        probes = {
+            "reference_exit": pool.submit(probe, "xueqiu_reference.py", common),
+            "exchange_exit": pool.submit(probe, "xueqiu_exchange_reference.py", common),
+        }
+        try:
+            status = "finished" if has_session() else "session_required"
+        except (OSError, ValueError, RuntimeError):
+            status = "session_check_failed"
+        if status == "finished":
+            if now() >= deadline:
+                status = "xueqiu_missed"
+            else:
+                probes["xueqiu_exit"] = pool.submit(
+                    probe, "xueqiu_acceptance.py", [*common, "--window", window]
                 )
+        exits = {name: future.result() for name, future in probes.items()}
+    event.update(recorded_at=now().isoformat(), status=status, **exits)
+    with journal.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(event, sort_keys=True) + "\n")
+    print(f"{sample} {window} {status}", flush=True)
+
+
+def capture_day(
+    plan, destination, *, now, sleep, has_session, probe=run_probe, on_ready=None, after_slot=None
+):
+    destination.mkdir(parents=True, exist_ok=True)
+    # Each of the seven windows has its own waiter. Reports are refreshed serially.
+    failed = False
+    with ThreadPoolExecutor(max_workers=len(SLOTS)) as pool:
+        pending = {
+            pool.submit(
+                _capture_slot, target, window, destination, now, sleep, has_session, probe
+            ): target
+            for target, window in plan
+        }
+        if on_ready:
+            on_ready()
+        for completed in as_completed(pending):
+            try:
+                completed.result()
+            except OSError:
+                failed = True
+                print(f"{pending[completed].isoformat()} slot journal unavailable", flush=True)
+            if after_slot:
+                after_slot()
+    if failed:
+        raise OSError("Unable to record one or more scheduled slots")
 
 
 def main():
@@ -123,18 +173,20 @@ def main():
         )
         directory.mkdir(parents=True, exist_ok=True)
         report_args = ["--output-dir", str(directory), "--date", str(args.date)]
-        if run_probe("xueqiu_report.py", report_args) != 0:
-            print("Initial report unavailable", flush=True)
-        for slot in plan:
-            capture_day(
-                [slot],
-                directory,
-                now=lambda: datetime.now(SHANGHAI),
-                sleep=time.sleep,
-                has_session=session_configured,
-            )
+
+        def refresh_report():
             if run_probe("xueqiu_report.py", report_args) != 0:
                 print("Report refresh failed; see the slot and sample files", flush=True)
+
+        capture_day(
+            plan,
+            directory,
+            now=lambda: datetime.now(SHANGHAI),
+            sleep=time.sleep,
+            has_session=session_configured,
+            on_ready=refresh_report,
+            after_slot=refresh_report,
+        )
 
 
 if __name__ == "__main__":

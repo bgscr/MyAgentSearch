@@ -1,7 +1,7 @@
 """Render local sampling journals and minimal evidence without live services."""
 
 import json
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -11,12 +11,14 @@ DAY = date(2026, 11, 30)
 SYMBOL = "SH600519"
 
 
-def primary(tmp, clock, price, *, across=False):
-    sid = f"20261130{clock}"
-    stamp = f"2026-11-30T{clock[:2]}:{clock[2:]}:12+08:00"
+def primary(tmp, clock, price, *, across=False, day=DAY, window="normal"):
+    sid = day.strftime("%Y%m%d") + clock
+    stamp = f"{day}T{clock[:2]}:{clock[2:]}:12+08:00"
     row = {
         "symbol": SYMBOL,
+        "exchange": "SSE",
         "started_at": stamp,
+        "finished_at": stamp,
         "document_status": "valid_card",
         "observation_collected": True,
         "identity_matches": True,
@@ -24,11 +26,11 @@ def primary(tmp, clock, price, *, across=False):
         "stderr_status": "empty",
         "provider_identity_matches": True,
         "within_window": not across,
-        "attempts": [{"outcome": "partial", "http_status": 200}],
+        "attempts": [{"xueqiu": True, "outcome": "partial", "http_status": 200}],
         "evidence": [
             {
                 "native_fields": {
-                    "timestamp": 1796000000123,
+                    "timestamp": int(datetime.fromisoformat(stamp).timestamp()) * 1000,
                     "volume": 1000 + int(price),
                     "amount": 3000,
                     "current": price,
@@ -39,14 +41,14 @@ def primary(tmp, clock, price, *, across=False):
             }
         ],
     }
-    target = tmp / f"{DAY}.normal.{sid}.json"
+    target = tmp / f"{day}.{window}.{sid}.json"
     data = {
         "format_version": 1,
         "sample_id": sid,
-        "trading_date": str(DAY),
+        "trading_date": str(day),
         "started_at": stamp,
         "status": "window_crossed" if across else "observed",
-        "window": "normal",
+        "window": window,
         "rows": [row],
     }
     target.write_text(json.dumps(data))
@@ -67,12 +69,14 @@ def test_report_uses_same_market_prior_qualified_sample_and_is_repeatable(tmp_pa
     primary(tmp_path, "1002", 11.2)
     before = first.read_bytes()
     rawref = {
+        "format_version": 1,
         "source": "tencent",
         "sample_id": "202611301002",
         "rows": [
             {
                 "symbol": SYMBOL,
                 "started_at": "2026-11-30T02:02:05Z",
+                "finished_at": "2026-11-30T02:02:06Z",
                 "status": "observed",
                 "fields": {"price": 11.21, "percent": 1.1, "time": "2026-11-30T10:01:59+08:00"},
             }
@@ -83,8 +87,8 @@ def test_report_uses_same_market_prior_qualified_sample_and_is_repeatable(tmp_pa
     text = target.read_text(encoding="utf-8")
     assert target.name == "2026-11-30.report.md"
     assert "11.2 (+1.1)" in text and "15 (+4.9)" not in text
-    assert "跨窗" in text and "1796000000123" in text
-    assert "11.21 元/股，1.1% @ 11-30 10:01:59" in text
+    assert "跨窗" in text and "1796004012000" in text
+    assert "行情与采集跨分钟，11.21 元/股，1.1% @ 11-30 10:01:59" in text
     assert "10.1" not in text.split("## SZSE", 1)[1]
     assert write_report(tmp_path, DAY).read_text(encoding="utf-8") == text
     assert first.read_bytes() == before
@@ -101,7 +105,7 @@ def test_unfinished_denied_missing_and_sessionless_are_distinct(tmp_path):
     obj = json.loads(path.read_text())
     obj["rows"][0].update(
         provider_identity_matches=False,
-        attempts=[{"outcome": "authentication_failed", "http_status": 400}],
+        attempts=[{"xueqiu": True, "outcome": "authentication_failed", "http_status": 400}],
     )
     path.write_text(json.dumps(obj))
     text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
@@ -160,6 +164,107 @@ def test_failed_publication_keeps_previous_report(tmp_path, monkeypatch):
         write_report(tmp_path, DAY)
     assert saved.read_bytes() == before
     assert set(tmp_path.iterdir()) == originals
+
+
+@pytest.mark.parametrize(
+    ("source_stamp", "normalized", "expected"),
+    [
+        ("2026-11-27T15:00:00+08:00", None, "原生时间戳日期或单位待核验"),
+        ("2026-11-30T10:01:13+08:00", None, "行情时间不符"),
+        ("2026-11-30T10:01:12+08:00", "2026-11-27T15:00:00+08:00", "行情时间不符"),
+        ("2026-11-30T10:01:12+08:00", "PRIVATE_VALUE", "行情时间缺失或无效"),
+    ],
+)
+def test_stale_or_inconsistent_source_time_never_advances_delta_baseline(
+    tmp_path, source_stamp, normalized, expected
+):
+    primary(tmp_path, "1000", 10)
+    path = primary(tmp_path, "1001", 96)
+    primary(tmp_path, "1002", 12)
+    obj = json.loads(path.read_text())
+    evidence = obj["rows"][0]["evidence"][0]
+    evidence["native_fields"]["timestamp"] = (
+        int(datetime.fromisoformat(source_stamp).timestamp()) * 1000
+    )
+    evidence["market_time"] = normalized
+    path.write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert f"已采，{expected} 10:01:12" in text
+    assert "12 (+2)" in text and "96 (+" not in text and "PRIVATE_VALUE" not in text
+
+
+@pytest.mark.parametrize("sample_id", ["1", "00000000001"])
+def test_manual_id_preserves_numeric_identifier_and_checks_receipt_time(tmp_path, sample_id):
+    old = primary(tmp_path, "1001", 29)
+    obj = json.loads(old.read_text())
+    old.unlink()
+    obj["sample_id"] = sample_id
+    obj["rows"][0]["started_at"] = "2026-11-30T10:01:13+08:00"
+    obj["rows"][0]["finished_at"] = "2026-11-30T10:01:14+08:00"
+    (tmp_path / f"{DAY}.normal.{sample_id}.json").write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert f"自主采样 / {sample_id}" in text and "证据时间不在采集期间" in text
+
+
+def test_primary_flags_do_not_override_source_or_exchange_identity(tmp_path):
+    path = primary(tmp_path, "1000", 123456)
+    record = json.loads(path.read_text())
+    record["rows"][0]["attempts"][0]["xueqiu"] = False
+    path.write_text(json.dumps(record))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "未确认来源或标的" in text and "123456" not in text
+
+
+def test_same_day_closing_timestamp_allows_delta_of_returned_post_close_snapshots(tmp_path):
+    closing = "2026-11-30T15:00:00+08:00"
+    for clock, window, volume in (
+        ("1502", "intermission", 40000),
+        ("1512", "fixed-price", 40500),
+        ("1535", "closed", 40800),
+    ):
+        path = primary(tmp_path, clock, 10, window=window)
+        record = json.loads(path.read_text())
+        evidence = record["rows"][0]["evidence"][0]
+        evidence["native_fields"].update(
+            timestamp=int(datetime.fromisoformat(closing).timestamp()) * 1000,
+            volume=volume,
+            amount=10 * volume,
+        )
+        path.write_text(json.dumps(record))
+    report = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "两次返回快照之差" in report and "行情与采集跨交易窗 15:35:12" in report
+    assert "40500 (+500) | 405000 (+5000)" in report
+    assert "40800 (+300) | 408000 (+3000)" in report
+
+
+def test_previous_second_in_adjacent_minute_keeps_comparable_returned_snapshot(tmp_path):
+    primary(tmp_path, "1000", 10)
+    path = primary(tmp_path, "1002", 12)
+    obj = json.loads(path.read_text())
+    at_minute = "2026-11-30T10:02:00+08:00"
+    source = "2026-11-30T10:01:59+08:00"
+    row = obj["rows"][0]
+    row.update(started_at=at_minute, finished_at=at_minute)
+    evidence = row["evidence"][0]
+    evidence.update(retrieved_at=at_minute, market_time=source)
+    evidence["native_fields"]["timestamp"] = int(datetime.fromisoformat(source).timestamp()) * 1000
+    path.write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "已采，行情与采集跨分钟 10:02:00" in text and "12 (+2)" in text
+
+
+def test_weekend_observations_cannot_advance_baseline_even_with_matching_timestamps(tmp_path):
+    weekend = date(2026, 11, 29)
+    primary(tmp_path, "1000", 10, day=weekend)
+    primary(tmp_path, "1002", 12, day=weekend)
+    text = write_report(tmp_path, weekend).read_text(encoding="utf-8")
+    assert "采集不在计划交易窗" in text and "12 (+2)" not in text
+
+
+def test_missed_xueqiu_probe_is_distinct_from_missed_public_captures(tmp_path):
+    log(tmp_path, "1000", "xueqiu_missed")
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "雪球错过时点" in text
 
 
 def exchange_capture(tmp_path):
@@ -250,3 +355,42 @@ def test_exchange_file_missing_after_failed_schedule_is_marked_uncollected(tmp_p
     )
     text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
     assert "交易所超时" in text and "202611301000 | 未采 |" in text
+
+
+def test_source_collection_must_match_scheduled_window_and_minute(tmp_path):
+    _, obj = exchange_capture(tmp_path)
+    sid = "202611301502"
+    wrong = "2026-11-30T15:12:01+08:00"
+    obj["sample_id"] = sid
+    obj["rows"][0].update(started_at=wrong, finished_at=wrong, market_time=wrong)
+    (tmp_path / f"{sid}.exchange.json").write_text(json.dumps(obj))
+    obj = {
+        "format_version": 1,
+        "source": "tencent",
+        "sample_id": sid,
+        "rows": [
+            {
+                "symbol": SYMBOL,
+                "status": "observed",
+                "started_at": wrong,
+                "finished_at": wrong,
+                "fields": {"price": 54321, "time": wrong},
+            }
+        ],
+    }
+    (tmp_path / f"{sid}.reference.json").write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert (
+        text.count("采集不在计划交易窗") >= 2 and "123.40 万手" not in text and "54321" not in text
+    )
+
+
+def test_closed_market_result_can_display_earlier_exchange_snapshot_with_phase_label(tmp_path):
+    _, obj = exchange_capture(tmp_path)
+    sid = "202611301535"
+    obj["sample_id"] = sid
+    now = "2026-11-30T15:35:00+08:00"
+    obj["rows"][0].update(started_at=now, finished_at=now, market_time="2026-11-30T15:25:12+08:00")
+    (tmp_path / f"{sid}.exchange.json").write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "已采，行情与采集跨交易窗 | 15:25:12 | 123.40 万手" in text

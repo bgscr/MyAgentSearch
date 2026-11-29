@@ -4,12 +4,14 @@
 import shutil
 import subprocess
 from argparse import Namespace
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import requests
 
 import agent_reach.cli as cli
+from agent_reach import __version__
 from agent_reach.cli import main
 from agent_reach.config import Config
 
@@ -21,7 +23,14 @@ class TestCLI:
                 main()
         assert exc_info.value.code == 0
         captured = capsys.readouterr()
-        assert "Agent Reach v" in captured.out
+        try:
+            import tomllib
+        except ImportError:  # pytest installs tomli on Python 3.10.
+            import tomli as tomllib
+        with (Path(__file__).parents[1] / "pyproject.toml").open("rb") as manifest:
+            declared_version = tomllib.load(manifest)["project"]["version"]
+        assert __version__ == declared_version
+        assert captured.out.strip() == f"Agent Reach v{declared_version}"
 
     def test_no_command_shows_help(self, capsys):
         with pytest.raises(SystemExit) as exc_info:

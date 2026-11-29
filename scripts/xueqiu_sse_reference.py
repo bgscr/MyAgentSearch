@@ -48,7 +48,7 @@ def _project(payload):
     stamp = datetime.strptime(date + clock.zfill(6), "%Y%m%d%H%M%S")
     if not isinstance(raw["tradephase"], str) or not raw["tradephase"].strip():
         raise ValueError("Missing SSE display phase")
-    suspended = raw["tradephase"].strip() == "P1"
+    suspended = "".join(raw["tradephase"].split()) == "P1"
     fields = {}
     for field, (key, raw_unit, unit, divisor, decimals) in _FIELDS.items():
         value = raw[field]
@@ -56,6 +56,7 @@ def _project(payload):
         # the page's fixed-point Number range cannot represent a usable stock quote.
         if value is not None and (
             type(value) not in (int, float) or not -(10**21) < value < 10**21
+            or (field in {"volume", "amount", "fp_volume", "fp_amount"} and value < 0)
         ):
             raise ValueError("Invalid SSE numeric field")
         display = None
@@ -65,6 +66,7 @@ def _project(payload):
             display = str(number.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP))
             if field.startswith("fp_") and value == 0:
                 display = "0"
+                decimals = 0
         fields[key] = {
             "raw_value": value,
             "raw_unit": raw_unit,
