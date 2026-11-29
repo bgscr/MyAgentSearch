@@ -160,3 +160,93 @@ def test_failed_publication_keeps_previous_report(tmp_path, monkeypatch):
         write_report(tmp_path, DAY)
     assert saved.read_bytes() == before
     assert set(tmp_path.iterdir()) == originals
+
+
+def exchange_capture(tmp_path):
+    def display(value, unit, places):
+        return {"display_value": value, "display_unit": unit, "display_decimals": places}
+
+    row = {
+        "symbol": SYMBOL,
+        "source": "sse_public_display",
+        "status": "observed",
+        "started_at": "2026-11-30T02:00:12Z",
+        "finished_at": "2026-11-30T10:00:15+08:00",
+        "market_time": "2026-11-30T10:00:09+08:00",
+        "fields": {
+            "volume": display("123.40", "万手", 2),
+            "amount": display("3.5", "亿元", 2),
+            "post_close_volume": display("0", "手", 0),
+            "post_close_amount": display(None, "元", 0),
+        },
+    }
+    unavailable = {
+        **row,
+        "source": "szse_public_display",
+        "symbol": "SZ000001",
+        "fields": {},
+        "market_time": None,
+        "status": "unavailable",
+    }
+    obj = {"format_version": 1, "sample_id": "202611301000", "rows": [row, unavailable]}
+    return tmp_path / "202611301000.exchange.json", obj
+
+
+def test_report_projects_exchange_display_precision_only_on_matching_exchange(tmp_path):
+    old_report = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "交易所公开页面量额参照" not in old_report
+    path, capture = exchange_capture(tmp_path)
+    path.write_text(json.dumps(capture))
+    report = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    shanghai, remainder = report.split("## SZSE")
+    shenzhen, beijing = remainder.split("## BSE")
+    assert "已采 | 10:00:09 | 123.40 万手 | 3.50 亿元 | 0 手 | 缺项" in shanghai
+    assert "202611301002 | 未采 |" in shanghai
+    assert "202611301000 | 不可用 |" in shenzhen and "123.40" not in shenzhen
+    assert "交易所公开页面量额参照" not in beijing
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("source", "szse_public_display", "来源不符"),
+        ("symbol", "SH600001", "标的缺失或重复"),
+        ("market_time", "2026-11-29T15:30:00+08:00", "行情时间不符"),
+        ("market_time", "2026-11-30T10:00:16+08:00", "行情时间不符"),
+        ("market_time", "2026-11-30T10:00:09", "行情时间缺失或无效"),
+        ("finished_at", "2026-12-01T10:00:15+08:00", "采集时间不符"),
+        ("fields", None, "量额字段缺失"),
+    ],
+)
+def test_exchange_report_rejects_mismatches(tmp_path, field, value, expected):
+    path, obj = exchange_capture(tmp_path)
+    obj["rows"][0][field] = value
+    path.write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert expected in text and "123.40 万手" not in text
+
+
+def test_exchange_report_does_not_echo_bad_display_fields_or_round_unverified_value(tmp_path):
+    path, obj = exchange_capture(tmp_path)
+    row = obj["rows"][0]
+    row["market_time"] = "2026-11-30T09:59:55+08:00"
+    row["fields"]["volume"]["display_unit"] = {"secret": "SENTINEL"}
+    row["fields"]["amount"]["display_value"] = "1|SENTINEL"
+    row["fields"]["post_close_volume"]["display_value"] = "0.001"
+    row["fields"]["post_close_amount"].update(display_value="42", display_decimals=True)
+    path.write_text(json.dumps(obj))
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert (
+        "已采，行情与采集跨分钟 | 09:59:55 | 单位不符 | 数值无效 | 数值与精度不符 | 精度缺失或无效"
+        in text
+    )
+    assert "SENTINEL" not in text
+
+
+def test_exchange_file_missing_after_failed_schedule_is_marked_uncollected(tmp_path):
+    journal = log(tmp_path, "1000", "finished")
+    journal.write_text(
+        json.dumps({**json.loads(journal.read_text()), "exchange_exit": "timeout"}) + "\n"
+    )
+    text = write_report(tmp_path, DAY).read_text(encoding="utf-8")
+    assert "交易所超时" in text and "202611301000 | 未采 |" in text

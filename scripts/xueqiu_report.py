@@ -20,6 +20,7 @@ else:
     from xueqiu_acceptance import SYMBOLS, WINDOWS
 
 BAD = object()
+EXCHANGE_FILE_MISSING = object()
 PHASE_NAMES = {
     "continuous_trading": "连续竞价",
     "post_close_intermission": "盘后间隔",
@@ -60,6 +61,9 @@ REF_STATUS = {
     "unavailable": "不可用",
 }
 EMPTY = "—"
+EXCHANGE_SOURCES = {"SSE": "sse_public_display", "SZSE": "szse_public_display"}
+VOLUME_UNITS = ("股", "千股", "万股", "亿股", "手", "千手", "万手", "亿手")
+AMOUNT_UNITS = ("元", "千元", "万元", "百万元", "亿元")
 
 
 def _load(path, lines=False):
@@ -139,6 +143,72 @@ def _reference(record, symbol, sample_id, day):
     percent = _numeric_cell(_number(fields.get("percent")))
     stamp = _timestamp(fields.get("time"))
     return f"{price} 元/股，{percent}% @ {stamp.strftime('%m-%d %H:%M:%S') if stamp else EMPTY}"
+
+
+def _display_value(field, units):
+    if field is None or (isinstance(field, dict) and field.get("display_value") is None):
+        return "缺项"
+    if not isinstance(field, dict):
+        return "字段无效"
+    value = field.get("display_value")
+    unit = field.get("display_unit")
+    decimals = field.get("display_decimals")
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,24}(?:\.[0-9]{1,12})?", value):
+        return "数值无效"
+    if unit not in units:
+        return "单位不符"
+    if type(decimals) is not int or not 0 <= decimals <= 12:
+        return "精度缺失或无效"
+    numeric = Decimal(value)
+    shown = f"{numeric:.{decimals}f}"
+    if Decimal(shown) != numeric:
+        return "数值与精度不符"
+    return f"{shown} {unit}"
+
+
+def _exchange_cells(record, exchange, symbol, sample_id, day):
+    blank = [EMPTY] * 5
+    if record is None or record is EXCHANGE_FILE_MISSING:
+        return ["未采", *blank]
+    if (
+        not isinstance(record, dict)
+        or type(record.get("format_version")) is not int
+        or (record["format_version"] != 1 or record.get("sample_id") != sample_id)
+    ):
+        return ["样本记录无效", *blank]
+    row = _by_symbol(record, symbol)
+    if row is None:
+        return ["标的缺失或重复", *blank]
+    if row.get("source") != EXCHANGE_SOURCES[exchange]:
+        return ["来源不符", *blank]
+    start, finish = _timestamp(row.get("started_at")), _timestamp(row.get("finished_at"))
+    if start is None or finish is None:
+        return ["采集时间缺失或无效", *blank]
+    if start.date() != day or finish.date() != day or finish < start:
+        return ["采集时间不符", *blank]
+    if row.get("status") == "unavailable":
+        return ["不可用", *blank]
+    if row.get("status") != "observed":
+        return ["记录无效", *blank]
+    market_time = _timestamp(row.get("market_time"))
+    if market_time is None:
+        return ["行情时间缺失或无效", *blank]
+    if market_time.date() != day or market_time > finish:
+        return ["行情时间不符", *blank]
+    fields = row.get("fields")
+    if not isinstance(fields, dict):
+        return ["量额字段缺失", market_time.strftime("%H:%M:%S"), *([EMPTY] * 4)]
+    status = "已采"
+    if market_time.strftime("%H:%M") != start.strftime("%H:%M"):
+        status = "已采，行情与采集跨分钟"
+    return [
+        status,
+        market_time.strftime("%H:%M:%S"),
+        _display_value(fields.get("volume"), VOLUME_UNITS),
+        _display_value(fields.get("amount"), AMOUNT_UNITS),
+        _display_value(fields.get("post_close_volume"), VOLUME_UNITS),
+        _display_value(fields.get("post_close_amount"), AMOUNT_UNITS),
+    ]
 
 
 def _row(record, symbol, day):
@@ -252,7 +322,11 @@ def _entries(directory, day):
                 else "日程记录无效"
             )
             if valid and log:
-                for key, label in (("xueqiu_exit", "雪球"), ("reference_exit", "参照")):
+                for key, label in (
+                    ("xueqiu_exit", "雪球"),
+                    ("reference_exit", "参照"),
+                    ("exchange_exit", "交易所"),
+                ):
                     code = log[-1].get(key)
                     if type(code) is int and code in (0, 1, 2, 3, 4):
                         status += f" · {label} {code}"
@@ -261,6 +335,13 @@ def _entries(directory, day):
         stamp = _timestamp(primary.get("started_at")) if isinstance(primary, dict) else None
         ordering = stamp.strftime("%H:%M:%S") if stamp and stamp.date() == day else clock
         slot_time = stamp if clock == "自主采样" else _timestamp(f"{day}T{clock}:00+08:00")
+        exchange_record = _load(directory / f"{sid}.exchange.json")
+        if (
+            exchange_record is None
+            and isinstance(log, list)
+            and any("exchange_exit" in line for line in log)
+        ):
+            exchange_record = EXCHANGE_FILE_MISSING
         result.append(
             (
                 ordering,
@@ -270,6 +351,7 @@ def _entries(directory, day):
                 status,
                 primary,
                 _load(directory / f"{sid}.reference.json"),
+                exchange_record,
             )
         )
     return sorted(result, key=lambda item: (item[0], item[2]))
@@ -298,7 +380,7 @@ def write_report(directory: Path, day: date) -> Path:
             ]
         )
         previous: dict[str, Decimal] = {}
-        for _, clock, sid, slot_time, run_status, primary, reference in entries:
+        for _, clock, sid, slot_time, run_status, primary, reference, _ in entries:
             phase = "unknown"
             if slot_time and slot_time.date() == day:
                 phase = analyze_time(
@@ -321,6 +403,21 @@ def write_report(directory: Path, day: date) -> Path:
             columns.append(_reference(reference, symbol, sid, day))
             lines.append("| " + " | ".join(columns) + " |")
         lines.append("")
+        if exchange in EXCHANGE_SOURCES and any(entry[-1] is not None for entry in entries):
+            lines.extend(
+                [
+                    "### 交易所公开页面量额参照",
+                    "",
+                    "以下数值保留页面单位与显示精度。成交量额和盘后分项各自列示。",
+                    "",
+                    "| 计划时间 / 样本编号 | 状态 | 来源行情时间 | 页面成交量 | 页面成交额 | 盘后成交量 | 盘后成交额 |",
+                    "|---|---|---|---:|---:|---:|---:|",
+                ]
+            )
+            for _, clock, sid, _, _, _, _, rec in entries:
+                cells = _exchange_cells(rec, exchange, symbol, sid, day)
+                lines.append("| " + " | ".join([f"{clock} / {sid}", *cells]) + " |")
+            lines.append("")
     target = directory / f"{day.isoformat()}.report.md"
     temporary = None
     try:

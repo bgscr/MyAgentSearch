@@ -58,8 +58,11 @@ def test_resume_skips_missed_and_recorded_slots_and_checks_session_each_time(tmp
     ]
     assert rows[-1][-1]["xueqiu_exit"] == 3 and rows[-1][-1]["reference_exit"] == 0
     assert rows[1][-1]["reference_exit"] == 0 and "xueqiu_exit" not in rows[1][-1]
+    assert rows[1][-1]["exchange_exit"] == rows[-1][-1]["exchange_exit"] == 0
     assert sorted(script for script, _ in calls) == [
         "xueqiu_acceptance.py",
+        "xueqiu_exchange_reference.py",
+        "xueqiu_exchange_reference.py",
         "xueqiu_reference.py",
         "xueqiu_reference.py",
     ]
@@ -90,5 +93,6 @@ def test_failed_session_check_still_captures_public_reference(tmp_path):
     rows = [
         json.loads(line) for line in next(tmp_path.glob("*.slot.jsonl")).read_text().splitlines()
     ]
-    assert calls == ["xueqiu_reference.py"]
+    assert sorted(calls) == ["xueqiu_exchange_reference.py", "xueqiu_reference.py"]
     assert rows[-1]["status"] == "session_check_failed" and rows[-1]["reference_exit"] == 3
+    assert rows[-1]["exchange_exit"] == 3
