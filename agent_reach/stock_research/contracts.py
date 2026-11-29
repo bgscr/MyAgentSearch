@@ -76,6 +76,10 @@ def validate_output(payload: Mapping[str, Any]) -> None:
     """Validate one canonical command result before it reaches stdout."""
     error = best_match(_output_validator().iter_errors(payload))
     if error is None:
+        if "schema_version" in payload:
+            from .validation import validate_semantics
+
+            validate_semantics(dict(payload))
         return
 
     def json_pointer(parts: Any) -> str:

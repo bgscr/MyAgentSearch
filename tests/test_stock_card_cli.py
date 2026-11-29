@@ -79,7 +79,7 @@ def test_invalid_symbol_returns_error_envelope(capsys):
 def test_unprefixed_symbol_normalizes_to_sse_alias(capsys):
     with patch("sys.argv", ["agent-reach", "stock-card", "600519"]):
         with pytest.raises(SystemExit):
-            main()
+            main(stock_research_dependencies=_fixed_dependencies())
 
     payload = json.loads(capsys.readouterr().out)
 

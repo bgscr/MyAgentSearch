@@ -68,6 +68,12 @@ def _add_stock_card_arguments(parser: argparse.ArgumentParser) -> None:
         help="Six-digit A-share code, optionally prefixed",
     )
     parser.add_argument(
+        "--provider",
+        choices=("tencent", "xueqiu"),
+        default="tencent",
+        help="Quote source (default: tencent)",
+    )
+    parser.add_argument(
         "--format",
         choices=("json",),
         default="json",
@@ -99,6 +105,7 @@ def _run_stock_card_cli(
         args = argparse.Namespace(
             symbol=None,
             format="json",
+            provider="tencent",
             stock_card_argument_error="Invalid stock-card arguments",
         )
     _cmd_stock_card(args, dependencies)
@@ -295,7 +302,8 @@ def _cmd_stock_card(
         validate_output,
     )
 
-    resolved_dependencies = dependencies or default_dependencies()
+    resolved_dependencies = dependencies or default_dependencies(args.provider)
+    exit_code = 0
     try:
         if args.stock_card_argument_error or args.symbol is None:
             raise StockResearchInputError(
@@ -312,7 +320,10 @@ def _cmd_stock_card(
             dependencies=resolved_dependencies
         ).research(args.symbol)
         validate_output(payload)
+        if payload["overall_status"] == "unavailable":
+            exit_code = 3
     except StockResearchInputError as exc:
+        exit_code = 2
         payload = build_error_envelope(
             error_type="stock_card_input_error",
             title="Invalid stock-card input",
@@ -321,10 +332,8 @@ def _cmd_stock_card(
             exit_code=2,
             id_factory=resolved_dependencies.id_factory,
         )
-        validate_output(payload)
-        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        raise SystemExit(2) from None
     except OutputValidationError as exc:
+        exit_code = 4
         payload = build_error_envelope(
             error_type="stock_card_validation_error",
             title="Invalid canonical stock-card output",
@@ -333,11 +342,22 @@ def _cmd_stock_card(
             exit_code=4,
             id_factory=resolved_dependencies.id_factory,
         )
+    except Exception:
+        exit_code = 1
+        payload = build_error_envelope(
+            error_type="stock_card_internal_error",
+            title="Stock-card generation failed",
+            detail="An unexpected internal error prevented card generation.",
+            error_code="internal_error",
+            exit_code=exit_code,
+            id_factory=resolved_dependencies.id_factory,
+        )
+    if exit_code in {1, 2, 4}:
         validate_output(payload)
-        print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-        raise SystemExit(4) from None
-    print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-    raise SystemExit(3)
+    # Escaped Unicode keeps a redirected Windows stream lossless on any code page.
+    ascii_only = (sys.stdout.encoding or "utf-8").lower().replace("_", "-") != "utf-8"
+    print(json.dumps(payload, ensure_ascii=ascii_only, allow_nan=False, separators=(",", ":")))
+    raise SystemExit(exit_code)
 
 
 def _cmd_install(args):
@@ -411,9 +431,9 @@ def _cmd_install(args):
         env = _detect_environment()
 
     if env == "server":
-        print(f"Environment: Server/VPS (auto-detected)")
+        print("Environment: Server/VPS (auto-detected)")
     else:
-        print(f"Environment: Local computer (auto-detected)")
+        print("Environment: Local computer (auto-detected)")
 
     server_skipped_opencli_channels = set()
     if env == "server" and requested_channels:
@@ -429,7 +449,7 @@ def _cmd_install(args):
         else:
             config.set("proxy", args.proxy)
             config.set("bilibili_proxy", args.proxy)  # legacy key
-            print(f"✅ 代理已保存（Agent 访问受限网络时使用）")
+            print("✅ 代理已保存（Agent 访问受限网络时使用）")
 
     # ── Install core system dependencies (lightweight, always) ──
     print()
@@ -546,9 +566,9 @@ def _cmd_install(args):
 
 def _install_skill(force: bool = True):
     """Install Agent Reach as an agent skill (OpenClaw / Claude Code / .agents)."""
+    import importlib.resources
     import os
     import shutil
-    import importlib.resources
 
     def _is_english_locale(value: str) -> bool:
         normalized = value.strip().lower()
@@ -723,9 +743,9 @@ def _cmd_format(args):
 
 def _install_system_deps():
     """Install system-level dependencies: gh CLI, Node.js (for mcporter)."""
+    import platform
     import shutil
     import subprocess
-    import platform
     import tempfile
 
     print("Checking system dependencies...")
@@ -910,6 +930,7 @@ def _install_system_deps():
 def _install_xiaoyuzhou_deps():
     """Install Xiaoyuzhou podcast transcription script."""
     import shutil
+
     from agent_reach.config import Config
 
     config = Config()
@@ -1445,15 +1466,15 @@ def _cmd_configure(args):
 
     elif args.key == "github-token":
         config.set("github_token", value)
-        print(f"✅ GitHub token configured!")
+        print("✅ GitHub token configured!")
 
     elif args.key == "groq-key":
         config.set("groq_api_key", value)
-        print(f"✅ Groq key configured!")
+        print("✅ Groq key configured!")
 
     elif args.key == "openai-key":
         config.set("openai_api_key", value)
-        print(f"✅ OpenAI key configured!")
+        print("✅ OpenAI key configured!")
 
 
 def _cmd_transcribe(args):
@@ -1771,8 +1792,8 @@ def _cmd_uninstall(args):
     # provenance marker it would be unsafe to delete them automatically, so
     # surface every exact path that may still contain Twitter credentials.
     legacy_credential_paths = (
-        os.path.expanduser("~/.config/xfetch/session.json"),
-        os.path.expanduser("~/.config/bird/credentials.env"),
+        os.path.join(os.path.expanduser("~"), ".config", "xfetch", "session.json"),
+        os.path.join(os.path.expanduser("~"), ".config", "bird", "credentials.env"),
     )
     present_legacy_paths = [
         path for path in legacy_credential_paths if os.path.lexists(path)
@@ -1873,12 +1894,15 @@ def _cmd_uninstall(args):
 
 
 def _cmd_doctor(args=None):
+    from collections.abc import Callable
+
     from agent_reach.config import Config
     from agent_reach.doctor import check_all, format_report
+    print_report: Callable[[str], None]
     try:
-        from rich import print as rprint
+        from rich import print as print_report
     except ImportError:
-        rprint = print
+        print_report = print
     config = Config(read_only=True)
     results = check_all(config)
 
@@ -1886,7 +1910,7 @@ def _cmd_doctor(args=None):
         print(json.dumps(results, ensure_ascii=False, indent=2))
         return
 
-    rprint(format_report(results))
+    print_report(format_report(results))
 
 
 def _cmd_setup():
@@ -1960,7 +1984,7 @@ def _cmd_setup():
     print("  获取: https://github.com/settings/tokens (无需任何权限)")
     current = config.get("github_token")
     if current:
-        print(f"  当前状态: ✅ 已配置")
+        print("  当前状态: ✅ 已配置")
     else:
         key = input("  GITHUB_TOKEN (回车跳过): ").strip()
         if key:
@@ -1981,7 +2005,7 @@ def _cmd_setup():
     print("  免费额度，注册: https://console.groq.com")
     current = config.get("groq_api_key")
     if current:
-        print(f"  当前状态: ✅ 已配置")
+        print("  当前状态: ✅ 已配置")
     else:
         key = input("  GROQ_API_KEY (回车跳过): ").strip()
         if key:
@@ -2093,9 +2117,9 @@ def _github_get_with_retry(url, timeout=10, retries=3, sleeper=time.sleep):
 #: agent through all three (docs/update.md); bare pip only updates the package.
 _UPDATE_INSTRUCTIONS = (
     "更新方式（推荐，复制这句话给你的 AI Agent，会完整更新本体+上游工具+skill）：\n"
-    "  帮我更新 Agent Reach：https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/update.md\n"
+    "  帮我更新 Agent Reach：https://raw.githubusercontent.com/bgscr/MyAgentSearch/main/docs/update.md\n"
     "仅更新本体（不含上游工具和 skill）：\n"
-    "  pip install --upgrade https://github.com/Panniantong/agent-reach/archive/main.zip"
+    "  pip install --upgrade https://github.com/bgscr/MyAgentSearch/archive/main.zip"
 )
 
 
@@ -2106,16 +2130,12 @@ def _is_newer_version(remote: str, local: str) -> bool:
     AHEAD of the latest release (e.g. installed from main during a release
     window) — and walk them into a downgrade.
     """
-    def parse(v):
-        try:
-            return tuple(int(x) for x in v.strip().split("."))
-        except ValueError:
-            return None
+    from packaging.version import InvalidVersion, Version
 
-    r, l = parse(remote), parse(local)
-    if r is None or l is None:
-        return remote != local  # unparseable — fall back to old behavior
-    return r > l
+    try:
+        return Version(remote) > Version(local)
+    except InvalidVersion:
+        return remote != local
 
 
 def _cmd_check_update():
@@ -2123,8 +2143,8 @@ def _cmd_check_update():
     from agent_reach import __version__
 
     print(f"当前版本: v{__version__}")
-    release_url = "https://api.github.com/repos/Panniantong/Agent-Reach/releases/latest"
-    commit_url = "https://api.github.com/repos/Panniantong/Agent-Reach/commits/main"
+    release_url = "https://api.github.com/repos/bgscr/MyAgentSearch/releases/latest"
+    commit_url = "https://api.github.com/repos/bgscr/MyAgentSearch/commits/main"
 
     # Fetch latest release with retry/backoff.
     resp, err, attempts = _github_get_with_retry(release_url, timeout=10, retries=3)
@@ -2148,7 +2168,7 @@ def _cmd_check_update():
             print()
             print(_UPDATE_INSTRUCTIONS)
             return "update_available"
-        print(f"✅ 已是最新版本")
+        print("✅ 已是最新版本")
         return "up_to_date"
 
     release_err = _classify_github_response_error(resp)
@@ -2185,9 +2205,9 @@ def _cmd_watch():
 
     Only outputs problems. If everything is fine, outputs a single line.
     """
+    from agent_reach import __version__
     from agent_reach.config import Config
     from agent_reach.doctor import check_all
-    from agent_reach import __version__
 
     config = Config(read_only=True)
     issues = []
@@ -2209,7 +2229,7 @@ def _cmd_watch():
     new_version = ""
     release_body = ""
     resp, err, _attempts = _github_get_with_retry(
-        "https://api.github.com/repos/Panniantong/Agent-Reach/releases/latest",
+        "https://api.github.com/repos/bgscr/MyAgentSearch/releases/latest",
         timeout=10,
         retries=2,
     )
@@ -2226,8 +2246,8 @@ def _cmd_watch():
         print(f"Agent Reach: 全部正常 ({ok}/{total} 渠道可用，v{__version__} 已是最新)")
         return
 
-    print(f"Agent Reach 监控报告")
-    print(f"=" * 40)
+    print("Agent Reach 监控报告")
+    print("=" * 40)
     print(f"版本: v{__version__}  |  渠道: {ok}/{total}")
 
     if issues:
@@ -2242,7 +2262,7 @@ def _cmd_watch():
             for line in release_body.strip().split("\n")[:10]:
                 print(f"    {line}")
         print("  更新（一句话发给 Agent 即可完整更新）：")
-        print("    帮我更新 Agent Reach：https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/update.md")
+        print("    帮我更新 Agent Reach：https://raw.githubusercontent.com/bgscr/MyAgentSearch/main/docs/update.md")
 
 
 if __name__ == "__main__":

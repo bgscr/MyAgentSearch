@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## 1.5.0+myagentsearch.1 · 2026-11-28
+
+- 新增 `agent-reach stock-card` 公开行情查询，覆盖沪、深、北 A 股。默认使用腾讯财经，雪球可单独选择。输出包含行情时间、证据、交易阶段和各字段质量状态。[命令与交付记录](docs/stock-card-delivery.md)
+- 同步上游公开行情映射、北交所代码路由和旧编码终端的 JSON 处理。安装与更新入口均指向本 fork。
+- 更新 Graphify、RTK 和 Python 开发工具，补充 Windows 路径、已安装发行包和最低版本的验证。
+
 ## [1.3.1] - 2026-03-27
 
 ### 🐛 Bug Fixes / 修复

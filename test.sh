@@ -1,6 +1,6 @@
 #!/bin/bash
 # Agent Reach 一键完整测试
-# 用法: bash test-agent-reach.sh
+# 用法: bash test.sh
 # 在任何有 Python 3.10+ 的机器上跑就行
 
 set -e
@@ -17,8 +17,9 @@ python3 -m venv "$TEST_DIR/venv"
 source "$TEST_DIR/venv/bin/activate"
 
 # ── 2. 安装 ──
-echo "📥 从 GitHub 安装..."
-pip install -q https://github.com/Panniantong/agent-reach/archive/main.zip 2>&1 | tail -1
+echo "📥 安装当前检出的版本..."
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+python -m pip install -q -c "$PROJECT_DIR/constraints.txt" "$PROJECT_DIR"
 echo ""
 
 # ── 3. 自动配置 ──

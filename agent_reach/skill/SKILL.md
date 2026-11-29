@@ -54,7 +54,7 @@ metadata:
 5. **替用户盯版本**：完成一次较大的调研/多平台任务后，顺手跑
    `agent-reach check-update`（很快，一个 API 调用）。有新版就在收尾汇报里附一句：
    「Agent Reach 有新版 vX.Y.Z，复制这句话给我即可更新：帮我更新 Agent Reach：
-   https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/update.md」。
+   https://raw.githubusercontent.com/bgscr/MyAgentSearch/main/docs/update.md」。
    不要中断当前任务去更新，也不要重复提醒同一个版本。
 
 ## 路由表
@@ -144,6 +144,6 @@ agent-reach doctor --json
 ## 配置渠道
 
 如果某个 channel 需要配置，获取安装指南：
-https://raw.githubusercontent.com/Panniantong/agent-reach/main/docs/install.md
+https://raw.githubusercontent.com/bgscr/MyAgentSearch/main/docs/install.md
 
 用户只需提供 cookies，其他配置由 agent 完成。

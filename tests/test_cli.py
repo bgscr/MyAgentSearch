@@ -330,6 +330,10 @@ class TestVersionCompare:
     def test_equal_versions_no_update(self):
         assert cli._is_newer_version("1.5.0", "1.5.0") is False
 
+    def test_fork_build_orders_after_its_upstream_base(self):
+        assert not cli._is_newer_version("1.5.0", "1.5.0+myagentsearch.1")
+        assert cli._is_newer_version("1.5.0+myagentsearch.2", "1.5.0+myagentsearch.1")
+
     def test_local_ahead_of_release_no_downgrade_prompt(self):
         """发版窗口期本地装了 main(更新)时,不能提示"有更新"诱导降级。"""
         assert cli._is_newer_version("1.4.2", "1.5.0") is False
