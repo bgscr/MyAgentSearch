@@ -153,16 +153,23 @@ def _write_new(owned, dest, data):
             stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=owned
         )
         stream = os.fdopen(fd, "wb")
-    with stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    if os.name == "nt":
-        # Windows rename fails if a competing target already exists.
-        os.rename(owned / stage, owned / dest)
-    else:
-        # link() provides atomic no-replace publication on POSIX.
-        os.link(stage, dest, src_dir_fd=owned, dst_dir_fd=owned, follow_symlinks=False)
-        os.fsync(owned)
-        os.unlink(stage, dir_fd=owned)
-        os.fsync(owned)
+    # Only the caller that opened the stage exclusively can reach this cleanup.
+    try:
+        with stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            # Successful rename consumes the stage. An existing target is never replaced.
+            os.rename(owned / stage, owned / dest)
+        else:
+            os.link(stage, dest, src_dir_fd=owned, dst_dir_fd=owned, follow_symlinks=False)
+            os.fsync(owned)
+    except OSError:
+        if os.name == "nt":
+            (owned / stage).unlink()
+        raise
+    finally:
+        if os.name != "nt":
+            os.unlink(stage, dir_fd=owned)
+            os.fsync(owned)
