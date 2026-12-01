@@ -6,6 +6,13 @@
 
 Use `pwsh` (PowerShell 7+) by default; use `powershell.exe` only when PowerShell 5.1 is required.
 
+## Configuration and constants
+
+- Never commit credentials. Read them through the project's approved credential mechanism and keep them out of logs, examples, and test fixtures. Use synthetic values in tests.
+- Do not embed deployment-specific paths, endpoints, or operator-tunable defaults in business logic. Use the existing configuration layer with named, validated defaults and an explicit precedence. Keep fixtures local to tests; do not promote sample values to production defaults.
+- Keep protocol versions, trust boundaries, security allowlists, and enforced budget ceilings as named policy constants in the owning module or contract. Do not make them operator-overridable just to remove a literal. Policy changes require positive and negative regression tests.
+- Document intentionally limited pilots. When a policy spans repositories, keep the supported scope and versions explicit and test both sides before widening it. Do not generalize a pilot by accepting arbitrary inputs.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
