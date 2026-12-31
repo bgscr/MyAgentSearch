@@ -229,7 +229,15 @@ def main(
     )
     _add_stock_card_arguments(p_stock_card)
 
+    p_export = sub.add_parser("announcement-export", help="Export a bounded local announcement attempt")
+    from agent_reach.announcement_export import arguments as announcement_arguments
+
+    announcement_arguments(p_export)
     args = parser.parse_args()
+    if args.command == "announcement-export":
+        from agent_reach.announcement_export import command as announcement_export
+
+        announcement_export(args)
 
     if args.command == "configure":
         if (args.status or args.clear) and args.key != "xueqiu-session":
